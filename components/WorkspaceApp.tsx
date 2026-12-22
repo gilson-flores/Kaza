@@ -2,18 +2,26 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, logOut } from '@/lib/firebase';
+import { auth, clearSheetsAccessToken, logOut, requestSheetsAccessToken } from '@/lib/firebase';
 import {
   getCurrentMonthKey,
+  makeSafeId,
   normalizeText,
   shiftMonthKey,
+  type AccentColor,
   type CartItem,
   type CatalogProductRecord,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type PaymentMethod,
+  type PriceHistoryEntry,
+  type PurchaseRecord,
   type Sector,
   type SeriesOverrideRecord,
+  type ShoppingListItem,
+  type ShoppingListRecord,
+  type TagRecord,
   type TransactionRecord,
   type UnitType,
   type UserProfile,
@@ -22,29 +30,42 @@ import {
   batchImportCatalog,
   checkoutCartAtomic,
   createCatalogProduct,
+  createCreditCard,
   createSeries,
+  createShoppingList,
+  createTag,
   createTransaction,
   deleteCatalogProduct,
+  deleteCreditCard,
   deleteSeriesWithOverrides,
+  deleteShoppingList,
+  deleteTag,
   deleteTransaction,
   endSeriesAtMonth,
   loadUserWorkspace,
+  payCardInvoiceAtomic,
   saveActiveCart,
+  saveSheetsReference,
   toggleTransactionStatus,
   updateBudgets,
   updateCatalogProduct,
+  updateCreditCard,
   updateSeries,
+  updateShoppingList,
+  updateTag,
   updateTransaction,
   upsertSeriesOverride,
 } from '@/lib/firestoreService';
-import type { ResolvedEntry } from '@/lib/projection';
+import { syncMasterGoogleSheet } from '@/lib/sheetsExport';
+import type { CreditCardInvoiceSummary, ResolvedEntry } from '@/lib/projection';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AuthGate } from './AuthGate';
 import { AppShell, type NavTab } from './AppShell';
 import { OverviewView } from './OverviewView';
 import { FinancesView } from './FinancesView';
 import { CalculatorView } from './CalculatorView';
-import { CatalogView } from './CatalogView';
+import { ShoppingListsView, type ListsSubTab } from './ShoppingListsView';
+import { SettingsView, type SettingsSubTab } from './SettingsView';
 import { TransactionModal, type TransactionFormPayload } from './TransactionModal';
 
 function WorkspaceSkeleton() {
@@ -78,6 +99,8 @@ function WorkspaceContent() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [listsSubTab, setListsSubTab] = useState<ListsSubTab>('lists');
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('cards');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
 
   const [profile, setProfile] = useState<UserProfile>({
@@ -86,13 +109,20 @@ function WorkspaceContent() {
     defaultCartLimit: 350,
     categoryBudgets: {},
   });
+  const [creditCards, setCreditCards] = useState<CreditCardRecord[]>([]);
+  const [tags, setTags] = useState<TagRecord[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [series, setSeries] = useState<FinancialSeriesRecord[]>([]);
   const [overrides, setOverrides] = useState<SeriesOverrideRecord[]>([]);
   const [catalog, setCatalog] = useState<CatalogProductRecord[]>([]);
+  const [shoppingLists, setShoppingLists] = useState<ShoppingListRecord[]>([]);
+  const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
+  const [priceHistory, setPriceHistory] = useState<PriceHistoryEntry[]>([]);
+  const [activeList, setActiveList] = useState<{ id: string; name: string } | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [cartLimit, setCartLimit] = useState<number>(350);
   const [cartDocExists, setCartDocExists] = useState<boolean>(false);
+  const [syncingSheets, setSyncingSheets] = useState(false);
 
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ResolvedEntry | null>(null);
@@ -126,10 +156,15 @@ function WorkspaceContent() {
       .then((ws) => {
         if (!active) return;
         setProfile(ws.profile);
+        setCreditCards(ws.creditCards);
+        setTags(ws.tags);
         setTransactions(ws.transactions);
         setSeries(ws.series);
         setOverrides(ws.overrides);
         setCatalog(ws.catalog);
+        setShoppingLists(ws.shoppingLists);
+        setPurchases(ws.purchases);
+        setPriceHistory(ws.priceHistory);
         setCartItems(ws.cart.items);
         setCartLimit(ws.cart.limitAmount);
         setCartDocExists(ws.cartExists);
@@ -149,10 +184,15 @@ function WorkspaceContent() {
     try {
       const ws = await loadUserWorkspace(uid);
       setProfile(ws.profile);
+      setCreditCards(ws.creditCards);
+      setTags(ws.tags);
       setTransactions(ws.transactions);
       setSeries(ws.series);
       setOverrides(ws.overrides);
       setCatalog(ws.catalog);
+      setShoppingLists(ws.shoppingLists);
+      setPurchases(ws.purchases);
+      setPriceHistory(ws.priceHistory);
       setCartItems(ws.cart.items);
       setCartLimit(ws.cart.limitAmount);
       setCartDocExists(ws.cartExists);
@@ -226,9 +266,16 @@ function WorkspaceContent() {
             category: payload.category,
             method: payload.method,
             status: payload.status,
+            creditCardId: payload.creditCardId,
+            invoiceMonth: payload.invoiceMonth,
+            tagIds: payload.tagIds,
           });
           setTransactions((prev) => [created, ...prev]);
-          showToast('Lançamento salvo.');
+          showToast(
+            created.invoiceMonth
+              ? 'Compra lançada na fatura do cartão!'
+              : 'Lançamento salvo.'
+          );
         } else {
           const createdSeries = await createSeries(uid, {
             kind: payload.mode,
@@ -241,6 +288,8 @@ function WorkspaceContent() {
             endMonth: payload.endMonth,
             totalInstallments: payload.totalInstallments,
             dueDay: payload.dueDay,
+            creditCardId: payload.creditCardId,
+            tagIds: payload.tagIds,
           });
           setSeries((prev) => [createdSeries, ...prev]);
           showToast(
@@ -261,6 +310,9 @@ function WorkspaceContent() {
           category: payload.category,
           method: payload.method,
           status: payload.status,
+          creditCardId: payload.creditCardId,
+          invoiceMonth: payload.invoiceMonth,
+          tagIds: payload.tagIds,
         });
         setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         showToast('Lançamento atualizado.');
@@ -303,12 +355,139 @@ function WorkspaceContent() {
           endMonth: payload.endMonth,
           totalInstallments: payload.totalInstallments,
           dueDay: payload.dueDay,
+          creditCardId: payload.creditCardId,
+          tagIds: payload.tagIds,
         });
         setSeries((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         showToast('Série atualizada.');
       }
     },
     [uid, editingEntry, overrides, series, showToast]
+  );
+
+  const handleCreateCard = useCallback(
+    async (payload: {
+      name: string;
+      closingDay: number;
+      dueDay: number;
+      creditLimit: number;
+      lastFour?: string;
+      color: AccentColor;
+    }) => {
+      if (!uid) return;
+      const created = await createCreditCard(uid, payload);
+      setCreditCards((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      );
+      showToast(`Cartão "${created.name}" cadastrado.`);
+    },
+    [uid, showToast]
+  );
+
+  const handleUpdateCard = useCallback(
+    async (
+      id: string,
+      payload: {
+        name: string;
+        closingDay: number;
+        dueDay: number;
+        creditLimit: number;
+        lastFour?: string;
+        color: AccentColor;
+      }
+    ) => {
+      if (!uid) return;
+      const updated = await updateCreditCard(uid, id, payload);
+      setCreditCards((prev) =>
+        prev
+          .map((c) => (c.id === updated.id ? updated : c))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      );
+      showToast('Cartão atualizado.');
+    },
+    [uid, showToast]
+  );
+
+  const handleDeleteCard = useCallback(
+    async (id: string) => {
+      if (!uid) return;
+      await deleteCreditCard(uid, id);
+      setCreditCards((prev) => prev.filter((c) => c.id !== id));
+      showToast('Cartão removido.');
+    },
+    [uid, showToast]
+  );
+
+  const handleCreateTag = useCallback(
+    async (payload: { name: string; color: AccentColor }) => {
+      if (!uid) return;
+      const created = await createTag(uid, payload);
+      setTags((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      );
+      showToast(`Tag "${created.name}" criada.`);
+    },
+    [uid, showToast]
+  );
+
+  const handleUpdateTag = useCallback(
+    async (id: string, payload: { name: string; color: AccentColor }) => {
+      if (!uid) return;
+      const updated = await updateTag(uid, id, payload);
+      setTags((prev) =>
+        prev
+          .map((t) => (t.id === updated.id ? updated : t))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      );
+      showToast('Tag atualizada.');
+    },
+    [uid, showToast]
+  );
+
+  const handleDeleteTag = useCallback(
+    async (id: string) => {
+      if (!uid) return;
+      await deleteTag(uid, id);
+      setTags((prev) => prev.filter((t) => t.id !== id));
+      showToast('Tag removida.');
+    },
+    [uid, showToast]
+  );
+
+  const handlePayInvoice = useCallback(
+    async (invoice: CreditCardInvoiceSummary) => {
+      if (!uid) return;
+      const pending = invoice.entries
+        .filter((e) => e.status === 'Pendente')
+        .map((e) => ({
+          origin: e.origin,
+          id: e.id,
+          seriesId: e.seriesId,
+          existingOverride: e.seriesId
+            ? overrides.find(
+                (o) => o.seriesId === e.seriesId && o.monthKey === invoice.invoiceMonth
+              )
+            : undefined,
+        }));
+      if (pending.length === 0) return;
+
+      const res = await payCardInvoiceAtomic(uid, invoice.invoiceMonth, pending);
+      if (res.updatedSingleIds.length > 0) {
+        const paidSet = new Set(res.updatedSingleIds);
+        setTransactions((prev) =>
+          prev.map((t) => (paidSet.has(t.id) ? { ...t, status: 'Pago' } : t))
+        );
+      }
+      if (res.upsertedOverrides.length > 0) {
+        setOverrides((prev) => {
+          const map = new Map(prev.map((o) => [o.id, o]));
+          for (const ov of res.upsertedOverrides) map.set(ov.id, ov);
+          return Array.from(map.values());
+        });
+      }
+      showToast(`Fatura de ${invoice.card.name} marcada como paga!`);
+    },
+    [uid, overrides, showToast]
   );
 
   const handleTogglePaid = useCallback(
@@ -404,29 +583,46 @@ function WorkspaceContent() {
   );
 
   const handleCreateProduct = useCallback(
-    async (input: { name: string; sector: Sector; lastPrice: number; defaultUnit: UnitType }) => {
+    async (input: {
+      name: string;
+      sector: Sector;
+      barcode?: string;
+      isWeighed?: boolean;
+      lastPrice: number;
+      defaultUnit: UnitType;
+    }) => {
       if (!uid) return;
       const created = await createCatalogProduct(uid, input);
       setCatalog((prev) => [created, ...prev]);
-      showToast('Produto adicionado ao catálogo.');
+      showToast('Produto salvo.');
     },
     [uid, showToast]
   );
 
   const handleQuickRegisterProduct = useCallback(
-    async (name: string, price: number, unit: UnitType): Promise<CatalogProductRecord> => {
+    async (
+      name: string,
+      price: number,
+      unit: UnitType,
+      extra?: { barcode?: string; isWeighed?: boolean; sector?: Sector }
+    ): Promise<CatalogProductRecord> => {
       if (!uid) throw new Error('Usuário não autenticado');
       const norm = normalizeText(name);
-      const existing = catalog.find((p) => p.normalizedName === norm);
+      const existing = catalog.find(
+        (p) =>
+          (extra?.barcode && p.barcode === extra.barcode) || p.normalizedName === norm
+      );
       if (existing) return existing;
       const created = await createCatalogProduct(uid, {
         name,
-        sector: 'Mercearia Básica',
+        sector: extra?.sector ?? 'Mercearia Básica',
+        barcode: extra?.barcode,
+        isWeighed: extra?.isWeighed,
         lastPrice: price,
         defaultUnit: unit,
       });
       setCatalog((prev) => [created, ...prev]);
-      showToast(`"${created.name}" cadastrado no Catálogo.`);
+      showToast(`"${created.name}" salvo nos Produtos.`);
       return created;
     },
     [uid, catalog, showToast]
@@ -438,6 +634,8 @@ function WorkspaceContent() {
       input: {
         name: string;
         sector: Sector;
+        barcode?: string;
+        isWeighed?: boolean;
         lastPrice: number;
         prevPrice: number;
         defaultUnit: UnitType;
@@ -467,13 +665,82 @@ function WorkspaceContent() {
       if (!uid || items.length === 0) return;
       const created = await batchImportCatalog(uid, items);
       setCatalog((prev) => [...created, ...prev]);
-      showToast(`${created.length} produtos importados para o Catálogo.`);
+      showToast(`${created.length} produtos importados.`);
     },
     [uid, showToast]
   );
 
+  const handleCreateList = useCallback(
+    async (input: { name: string; limitAmount?: number; items: ShoppingListItem[] }) => {
+      if (!uid) return;
+      const created = await createShoppingList(uid, input);
+      setShoppingLists((prev) => [created, ...prev]);
+      showToast(`Lista "${created.name}" criada.`);
+    },
+    [uid, showToast]
+  );
+
+  const handleUpdateList = useCallback(
+    async (
+      id: string,
+      input: {
+        name: string;
+        limitAmount?: number;
+        items: ShoppingListItem[];
+        lastUsedAt?: string;
+      }
+    ) => {
+      if (!uid) return;
+      const updated = await updateShoppingList(uid, id, input);
+      setShoppingLists((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+      showToast('Lista modelo atualizada.');
+    },
+    [uid, showToast]
+  );
+
+  const handleDeleteList = useCallback(
+    async (id: string) => {
+      if (!uid) return;
+      await deleteShoppingList(uid, id);
+      setShoppingLists((prev) => prev.filter((l) => l.id !== id));
+      if (activeList?.id === id) setActiveList(null);
+      showToast('Lista excluída.');
+    },
+    [uid, activeList, showToast]
+  );
+
+  const handleLoadListToCart = useCallback(
+    (list: ShoppingListRecord) => {
+      const nextItems: CartItem[] = list.items.map((item) => {
+        const prod = item.productId ? catalog.find((c) => c.id === item.productId) : undefined;
+        const unitPrice = prod && prod.lastPrice > 0 ? prod.lastPrice : item.lastPrice ?? 0;
+        return {
+          id: makeSafeId('ci'),
+          productId: item.productId,
+          barcode: item.barcode ?? prod?.barcode,
+          name: item.name,
+          unit: item.unit,
+          price: unitPrice,
+          basePrice: unitPrice,
+          qty: item.qty,
+          checked: false,
+          wholesaleSaved: 0,
+        };
+      });
+      const nextLimit = list.limitAmount ?? cartLimit;
+      setActiveList({ id: list.id, name: list.name });
+      handleChangeCart(nextItems, nextLimit);
+      setActiveTab('calculator');
+      showToast(`Lista "${list.name}" carregada em Compras.`);
+    },
+    [catalog, cartLimit, handleChangeCart, showToast]
+  );
+
   const handleCheckout = useCallback(
-    async (method: PaymentMethod) => {
+    async (
+      method: PaymentMethod,
+      creditCard?: { id: string; invoiceMonth: string } | null
+    ) => {
       if (!uid || cartItems.length === 0) return;
       if (cartSaveTimerRef.current) clearTimeout(cartSaveTimerRef.current);
       const res = await checkoutCartAtomic(
@@ -482,20 +749,91 @@ function WorkspaceContent() {
         cartLimit,
         cartDocExists,
         catalog,
-        method
+        method,
+        activeList,
+        creditCard
       );
       setCartDocExists(true);
       setCartItems([]);
       setTransactions((prev) => [res.transaction, ...prev]);
+      setPurchases((prev) => [res.purchase, ...prev]);
+      setPriceHistory((prev) => [...res.priceEntries, ...prev]);
       if (res.catalogUpdates.length > 0) {
         const map = new Map(res.catalogUpdates.map((u) => [u.id, u]));
         setCatalog((prev) => prev.map((c) => map.get(c.id) ?? c));
       }
-      setSelectedMonth(res.transaction.monthKey);
-      showToast('Compra lançada em Supermercado!');
+      if (activeList && res.usedDate) {
+        const usedId = activeList.id;
+        setShoppingLists((prev) =>
+          prev.map((l) => (l.id === usedId ? { ...l, lastUsedAt: res.usedDate } : l))
+        );
+      }
+      setActiveList(null);
+      setSelectedMonth(res.transaction.invoiceMonth ?? res.transaction.monthKey);
+      showToast(
+        res.transaction.invoiceMonth
+          ? 'Compra lançada na fatura do cartão e no Histórico!'
+          : 'Compra registrada no Histórico e em Supermercado!'
+      );
     },
-    [uid, cartItems, cartLimit, cartDocExists, catalog, showToast]
+    [uid, cartItems, cartLimit, cartDocExists, catalog, activeList, showToast]
   );
+
+  const handleSyncGoogleSheets = useCallback(async () => {
+    if (!uid) return;
+    setSyncingSheets(true);
+    try {
+      let token = await requestSheetsAccessToken(false);
+      let result;
+      try {
+        result = await syncMasterGoogleSheet({
+          token,
+          existingSpreadsheetId: profile.sheetsSpreadsheetId,
+          purchases,
+          priceHistory,
+        });
+      } catch (err) {
+        if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
+          clearSheetsAccessToken();
+          token = await requestSheetsAccessToken(true);
+          result = await syncMasterGoogleSheet({
+            token,
+            existingSpreadsheetId: profile.sheetsSpreadsheetId,
+            purchases,
+            priceHistory,
+          });
+        } else {
+          throw err;
+        }
+      }
+
+      if (
+        result.spreadsheetId !== profile.sheetsSpreadsheetId ||
+        result.spreadsheetUrl !== profile.sheetsSpreadsheetUrl
+      ) {
+        await saveSheetsReference(uid, result.spreadsheetId, result.spreadsheetUrl);
+        setProfile((prev) => ({
+          ...prev,
+          sheetsSpreadsheetId: result.spreadsheetId,
+          sheetsSpreadsheetUrl: result.spreadsheetUrl,
+        }));
+      }
+
+      showToast(
+        result.createdNew
+          ? 'Planilha mestre criada e sincronizada no Google Sheets!'
+          : 'Planilha mestre atualizada no Google Sheets!'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível sincronizar com o Google Sheets.';
+      showToast(msg.slice(0, 120));
+    } finally {
+      setSyncingSheets(false);
+    }
+  }, [uid, profile.sheetsSpreadsheetId, profile.sheetsSpreadsheetUrl, purchases, priceHistory, showToast]);
 
   if (!authReady) return <WorkspaceSkeleton />;
   if (!user) return <AuthGate />;
@@ -520,11 +858,16 @@ function WorkspaceContent() {
           selectedMonth={selectedMonth}
           onChangeMonth={setSelectedMonth}
           profile={profile}
+          creditCards={creditCards}
           transactions={transactions}
           series={series}
           overrides={overrides}
           onGoToCalculator={() => setActiveTab('calculator')}
           onGoToFinances={() => setActiveTab('finances')}
+          onGoToCardSettings={() => {
+            setSettingsSubTab('cards');
+            setActiveTab('settings');
+          }}
           onNewTransaction={handleOpenNewTx}
           onTogglePaid={handleTogglePaid}
           onSaveBudgets={handleSaveBudgets}
@@ -535,12 +878,19 @@ function WorkspaceContent() {
         <FinancesView
           selectedMonth={selectedMonth}
           onChangeMonth={setSelectedMonth}
+          creditCards={creditCards}
+          tags={tags}
           transactions={transactions}
           series={series}
           overrides={overrides}
           onNewTransaction={handleOpenNewTx}
           onEditEntry={handleOpenEditTx}
           onTogglePaid={handleTogglePaid}
+          onPayInvoice={handlePayInvoice}
+          onGoToCardSettings={() => {
+            setSettingsSubTab('cards');
+            setActiveTab('settings');
+          }}
           onDeleteSingle={handleDeleteSingle}
           onDeleteSeriesOccurrence={handleDeleteSeriesOccurrence}
         />
@@ -549,28 +899,68 @@ function WorkspaceContent() {
       {activeTab === 'calculator' && (
         <CalculatorView
           catalog={catalog}
+          creditCards={creditCards}
+          shoppingLists={shoppingLists}
+          activeList={activeList}
           cartItems={cartItems}
           cartLimit={cartLimit}
           onChangeCart={handleChangeCart}
+          onLoadListToCart={handleLoadListToCart}
+          onClearActiveList={() => setActiveList(null)}
           onQuickRegisterProduct={handleQuickRegisterProduct}
           onCheckout={handleCheckout}
           onGoToFinances={() => setActiveTab('finances')}
+          onGoToHistory={() => {
+            setListsSubTab('history');
+            setActiveTab('catalog');
+          }}
         />
       )}
 
       {activeTab === 'catalog' && (
-        <CatalogView
+        <ShoppingListsView
           catalog={catalog}
+          shoppingLists={shoppingLists}
+          purchases={purchases}
+          priceHistory={priceHistory}
+          sheetsSpreadsheetUrl={profile.sheetsSpreadsheetUrl}
+          syncingSheets={syncingSheets}
+          subTab={listsSubTab}
+          onChangeSubTab={setListsSubTab}
           onCreateProduct={handleCreateProduct}
           onUpdateProduct={handleUpdateProduct}
           onDeleteProduct={handleDeleteProduct}
           onImportProducts={handleImportProducts}
+          onCreateList={handleCreateList}
+          onUpdateList={handleUpdateList}
+          onDeleteList={handleDeleteList}
+          onLoadListToCart={handleLoadListToCart}
+          onSyncGoogleSheets={handleSyncGoogleSheets}
+        />
+      )}
+
+      {activeTab === 'settings' && (
+        <SettingsView
+          profile={profile}
+          creditCards={creditCards}
+          tags={tags}
+          subTab={settingsSubTab}
+          onChangeSubTab={setSettingsSubTab}
+          onCreateCard={handleCreateCard}
+          onUpdateCard={handleUpdateCard}
+          onDeleteCard={handleDeleteCard}
+          onCreateTag={handleCreateTag}
+          onUpdateTag={handleUpdateTag}
+          onDeleteTag={handleDeleteTag}
+          onSaveBudgets={handleSaveBudgets}
         />
       )}
 
       <TransactionModal
         open={txModalOpen}
         defaultMonth={selectedMonth}
+        creditCards={creditCards}
+        tags={tags}
         editingEntry={editingEntry}
         editingSeries={editingSeries}
         onClose={() => setTxModalOpen(false)}

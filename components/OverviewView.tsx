@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Calendar,
   Settings2,
+  CreditCard,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -21,12 +22,14 @@ import {
   formatMonthLabel,
   shiftMonthKey,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type SeriesOverrideRecord,
   type TransactionRecord,
   type UserProfile,
 } from '@/lib/domain';
 import {
+  computeCardInvoices,
   computeCashflowSeries,
   computeCategoryBreakdown,
   computeFutureProjection,
@@ -43,11 +46,13 @@ interface OverviewViewProps {
   selectedMonth: string;
   onChangeMonth: (monthKey: string) => void;
   profile: UserProfile;
+  creditCards: CreditCardRecord[];
   transactions: TransactionRecord[];
   series: FinancialSeriesRecord[];
   overrides: SeriesOverrideRecord[];
   onGoToCalculator: () => void;
   onGoToFinances: () => void;
+  onGoToCardSettings: () => void;
   onNewTransaction: () => void;
   onTogglePaid: (entry: ResolvedEntry) => Promise<void>;
   onSaveBudgets: (payload: {
@@ -60,11 +65,13 @@ export function OverviewView({
   selectedMonth,
   onChangeMonth,
   profile,
+  creditCards,
   transactions,
   series,
   overrides,
   onGoToCalculator,
   onGoToFinances,
+  onGoToCardSettings,
   onNewTransaction,
   onTogglePaid,
   onSaveBudgets,
@@ -79,6 +86,11 @@ export function OverviewView({
   );
 
   const totals = useMemo(() => computeMonthTotals(monthEntries), [monthEntries]);
+
+  const cardInvoices = useMemo(
+    () => computeCardInvoices(selectedMonth, creditCards, monthEntries),
+    [selectedMonth, creditCards, monthEntries]
+  );
 
   const cashflowData = useMemo(
     () => computeCashflowSeries(selectedMonth, cashflowWindow, transactions, series, overrides),
@@ -333,6 +345,68 @@ export function OverviewView({
             </>
           )}
         </section>
+
+        {/* Credit Card Invoices included in this month's cost */}
+        {creditCards.length > 0 && (
+          <section
+            aria-label="Faturas de cartão somadas ao mês"
+            className="p-5 rounded-2xl bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-emerald-accent" strokeWidth={1.75} />
+                <h2 className="font-headline text-base font-semibold text-dark-on-surface">
+                  Faturas no Custo do Mês
+                </h2>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-sm font-bold text-coral-expense tabular-nums">
+                  {formatBRL(totals.creditCardTotal)}
+                </span>
+                <button
+                  type="button"
+                  onClick={onGoToCardSettings}
+                  className="text-xs font-semibold text-dark-primary hover:underline whitespace-nowrap"
+                >
+                  Gerenciar cartões
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {cardInvoices.map((inv) => (
+                <button
+                  key={inv.card.id}
+                  type="button"
+                  onClick={onGoToFinances}
+                  className="text-left p-3 rounded-xl bg-dark-surface-container-low/80 border border-dark-outline-variant/30 hover:border-emerald-accent/40 transition-colors flex flex-col gap-1"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: inv.card.color }}
+                    />
+                    <span className="text-xs font-semibold text-dark-on-surface truncate">
+                      {inv.card.name}
+                    </span>
+                  </div>
+                  <p className="font-mono text-sm font-bold text-dark-on-surface tabular-nums">
+                    {formatBRL(inv.totalAmount)}
+                  </p>
+                  <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
+                    Vence {formatDayMonthBR(inv.dueDate)} ·{' '}
+                    {inv.status === 'paid'
+                      ? 'Paga'
+                      : inv.status === 'empty'
+                        ? 'Zerada'
+                        : inv.status === 'partial'
+                          ? 'Parcial'
+                          : 'Aberta'}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Detailed Interactive Charts Suite */}
         <OverviewCharts

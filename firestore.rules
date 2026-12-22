@@ -35,6 +35,39 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidBarcode(val) {
+      return val is string
+        && val.size() >= 4
+        && val.size() <= 20
+        && val.matches('^[0-9]{4,20}$');
+    }
+
+    function isValidLastFour(val) {
+      return val is string
+        && val.size() == 4
+        && val.matches('^[0-9]{4}$');
+    }
+
+    function isValidAccentColor(val) {
+      return val is string && val in [
+        '#10B981', '#38BDF8', '#A78BFA', '#F59E0B',
+        '#F43F5E', '#FB923C', '#14B8A6', '#94A3B8'
+      ];
+    }
+
+    function isValidTagIds(val) {
+      return val is list
+        && val.size() <= 10
+        && (val.size() == 0 || isValidId(val[0]));
+    }
+
+    function isValidSheetsUrl(val) {
+      return val is string
+        && val.size() >= 36
+        && val.size() <= 300
+        && val.matches('^https://docs\\.google\\.com/spreadsheets/.*$');
+    }
+
     function isValidMonthKey(val) {
       return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
     }
@@ -50,11 +83,27 @@ service cloud.firestore {
     function isValidCategory(val) {
       return val is string && val in [
         'Supermercado',
+        'Alimentação/Restaurantes',
+        'Delivery',
         'Moradia',
+        'Casa e Decoração',
         'Contas Fixas',
+        'Água/Luz/Gás',
+        'Internet/Telefone',
+        'Assinaturas',
         'Transporte',
+        'Combustível',
+        'Apps de Transporte',
+        'Manutenção Veículo',
         'Saúde',
+        'Farmácia',
+        'Educação',
         'Lazer',
+        'Viagens',
+        'Vestuário',
+        'Beleza e Cuidados',
+        'Pets',
+        'Impostos e Taxas',
         'Cartão/Parcelamentos',
         'Salário/Renda',
         'Outros'
@@ -100,15 +149,74 @@ service cloud.firestore {
           'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'createdAt', 'updatedAt'
+          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 10000000
         && data.defaultCartLimit is number && data.defaultCartLimit >= 10 && data.defaultCartLimit <= 1000000
-        && data.categoryBudgets is map && data.categoryBudgets.size() <= 12
+        && data.categoryBudgets is map && data.categoryBudgets.size() <= 25
         && data.categoryBudgets.keys().hasOnly([
-          'Supermercado', 'Moradia', 'Contas Fixas', 'Transporte', 'Saúde', 'Lazer', 'Cartão/Parcelamentos', 'Salário/Renda', 'Outros'
+          'Supermercado',
+          'Alimentação/Restaurantes',
+          'Delivery',
+          'Moradia',
+          'Casa e Decoração',
+          'Contas Fixas',
+          'Água/Luz/Gás',
+          'Internet/Telefone',
+          'Assinaturas',
+          'Transporte',
+          'Combustível',
+          'Apps de Transporte',
+          'Manutenção Veículo',
+          'Saúde',
+          'Farmácia',
+          'Educação',
+          'Lazer',
+          'Viagens',
+          'Vestuário',
+          'Beleza e Cuidados',
+          'Pets',
+          'Impostos e Taxas',
+          'Cartão/Parcelamentos',
+          'Salário/Renda',
+          'Outros'
         ])
+        && (!('sheetsSpreadsheetId' in data) || isValidId(data.sheetsSpreadsheetId))
+        && (!('sheetsSpreadsheetUrl' in data) || isValidSheetsUrl(data.sheetsSpreadsheetUrl))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreditCard(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'closingDay', 'dueDay', 'creditLimit', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'closingDay', 'dueDay', 'creditLimit', 'lastFour', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 50
+        && data.closingDay is int && data.closingDay >= 1 && data.closingDay <= 31
+        && data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31
+        && data.creditLimit is number && data.creditLimit >= 0 && data.creditLimit <= 10000000
+        && (!('lastFour' in data) || isValidLastFour(data.lastFour))
+        && isValidAccentColor(data.color)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTag(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'normalizedName', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'normalizedName', 'color', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 30
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 30
+        && isValidAccentColor(data.color)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -118,7 +226,7 @@ service cloud.firestore {
           'ownerId', 'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'sourcePurchaseId', 'createdAt', 'updatedAt'
+          'ownerId', 'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'sourcePurchaseId', 'creditCardId', 'invoiceMonth', 'tagIds', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && isValidTxType(data.type)
@@ -130,6 +238,9 @@ service cloud.firestore {
         && isValidMethod(data.method)
         && isValidStatus(data.status)
         && (!('sourcePurchaseId' in data) || isValidId(data.sourcePurchaseId))
+        && (!('creditCardId' in data) || isValidId(data.creditCardId))
+        && (!('invoiceMonth' in data) || isValidMonthKey(data.invoiceMonth))
+        && (!('tagIds' in data) || isValidTagIds(data.tagIds))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -139,7 +250,7 @@ service cloud.firestore {
           'ownerId', 'kind', 'type', 'description', 'amount', 'category', 'method', 'startMonth', 'dueDay', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'kind', 'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'createdAt', 'updatedAt'
+          'ownerId', 'kind', 'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'creditCardId', 'tagIds', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.kind is string && data.kind in ['fixed', 'installment']
@@ -159,6 +270,8 @@ service cloud.firestore {
           || (data.kind == 'fixed' && !('totalInstallments' in data))
         )
         && data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31
+        && (!('creditCardId' in data) || isValidId(data.creditCardId))
+        && (!('tagIds' in data) || isValidTagIds(data.tagIds))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -186,12 +299,14 @@ service cloud.firestore {
           'ownerId', 'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'createdAt', 'updatedAt'
+          'ownerId', 'name', 'normalizedName', 'sector', 'barcode', 'isWeighed', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 100
         && isValidSector(data.sector)
+        && (!('barcode' in data) || isValidBarcode(data.barcode))
+        && (!('isWeighed' in data) || data.isWeighed is bool)
         && data.lastPrice is number && data.lastPrice >= 0 && data.lastPrice <= 100000
         && data.prevPrice is number && data.prevPrice >= 0 && data.prevPrice <= 100000
         && isValidUnit(data.defaultUnit)
@@ -227,12 +342,39 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidShoppingList(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'limitAmount', 'items', 'lastUsedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('limitAmount' in data) || (data.limitAmount is number && data.limitAmount >= 10 && data.limitAmount <= 1000000))
+        && (!('lastUsedAt' in data) || isValidDateStr(data.lastUsedAt))
+        && data.items is list && data.items.size() <= 150
+        && (
+          data.items.size() == 0
+          || (
+            data.items[0] is map
+            && data.items[0].keys().hasAll(['id', 'name', 'unit', 'qty'])
+            && data.items[0].name is string
+            && data.items[0].name.size() >= 1
+            && data.items[0].name.size() <= 100
+            && data.items[0].qty is number
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPurchase(data, userId) {
       return data.keys().hasAll([
           'ownerId', 'date', 'monthKey', 'totalAmount', 'wholesaleSavings', 'itemCount', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'date', 'monthKey', 'totalAmount', 'wholesaleSavings', 'itemCount', 'createdAt', 'updatedAt'
+          'ownerId', 'date', 'monthKey', 'totalAmount', 'wholesaleSavings', 'itemCount', 'sourceListName', 'paymentMethod', 'creditCardId', 'invoiceMonth', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && isValidDateStr(data.date)
@@ -240,6 +382,34 @@ service cloud.firestore {
         && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 10000000
         && data.wholesaleSavings is number && data.wholesaleSavings >= 0 && data.wholesaleSavings <= 1000000
         && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && (!('sourceListName' in data) || (data.sourceListName is string && data.sourceListName.size() >= 1 && data.sourceListName.size() <= 80))
+        && (!('paymentMethod' in data) || isValidMethod(data.paymentMethod))
+        && (!('creditCardId' in data) || isValidId(data.creditCardId))
+        && (!('invoiceMonth' in data) || isValidMonthKey(data.invoiceMonth))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceHistory(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'purchaseId', 'productName', 'date', 'monthKey', 'unit', 'qty', 'unitPrice', 'basePrice', 'subtotal', 'wholesaleSaved', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'purchaseId', 'productId', 'productName', 'barcode', 'date', 'monthKey', 'unit', 'qty', 'unitPrice', 'basePrice', 'subtotal', 'wholesaleSaved', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidId(data.purchaseId)
+        && (!('productId' in data) || isValidId(data.productId))
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && (!('barcode' in data) || isValidBarcode(data.barcode))
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && isValidUnit(data.unit)
+        && data.qty is number && data.qty > 0 && data.qty <= 10000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000
+        && data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 100000
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000
+        && data.wholesaleSaved is number && data.wholesaleSaved >= 0 && data.wholesaleSaved <= 1000000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -263,9 +433,66 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['defaultCartLimit', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['categoryBudgets', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'updatedAt'])
         );
       allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Credit cards
+      match /creditCards/{cardId} {
+        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidCreditCard(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isValidCreditCard(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'closingDay', 'dueDay', 'creditLimit', 'lastFour', 'color', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cardId)
+          && parentUserExists(userId);
+      }
+
+      // Custom tags
+      match /tags/{tagId} {
+        allow get: if isValidId(userId) && isValidId(tagId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tagId)
+          && isValidTag(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tagId)
+          && isValidTag(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'normalizedName', 'color', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(tagId)
+          && parentUserExists(userId);
+      }
 
       // Single transactions
       match /transactions/{transactionId} {
@@ -293,7 +520,7 @@ service cloud.firestore {
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
-              'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'updatedAt'
+              'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'creditCardId', 'invoiceMonth', 'tagIds', 'updatedAt'
             ])
           );
         allow delete: if isVerifiedOwner(userId)
@@ -325,7 +552,7 @@ service cloud.firestore {
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['endMonth', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
-              'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'updatedAt'
+              'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'creditCardId', 'tagIds', 'updatedAt'
             ])
           );
         allow delete: if isVerifiedOwner(userId)
@@ -367,7 +594,7 @@ service cloud.firestore {
           && parentUserExists(userId);
       }
 
-      // Canonical brandless product catalog
+      // Individual product registry (with optional barcode or scale PLU prefix)
       match /catalog/{productId} {
         allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
@@ -389,7 +616,7 @@ service cloud.firestore {
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['lastPrice', 'prevPrice', 'lastPurchasedAt', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'updatedAt'
+              'name', 'normalizedName', 'sector', 'barcode', 'isWeighed', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'updatedAt'
             ])
           );
         allow delete: if isVerifiedOwner(userId)
@@ -427,6 +654,35 @@ service cloud.firestore {
           && parentUserExists(userId);
       }
 
+      // Reusable shopping list templates
+      match /shoppingLists/{listId} {
+        allow get: if isValidId(userId) && isValidId(listId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(listId)
+          && isValidShoppingList(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(listId)
+          && isValidShoppingList(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastUsedAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'limitAmount', 'items', 'lastUsedAt', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(listId)
+          && parentUserExists(userId);
+      }
+
       // Immutable finalized purchase summaries
       match /purchases/{purchaseId} {
         allow get: if isValidId(userId) && isValidId(purchaseId) && isOwner(userId);
@@ -442,6 +698,25 @@ service cloud.firestore {
         allow delete: if isVerifiedOwner(userId)
           && isValidId(userId)
           && isValidId(purchaseId)
+          && parentUserExists(userId);
+      }
+
+      // Immutable item-level price evolution entries
+      match /priceHistory/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
+          && isValidPriceHistory(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/purchases/$(incoming().purchaseId));
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(entryId)
           && parentUserExists(userId);
       }
     }

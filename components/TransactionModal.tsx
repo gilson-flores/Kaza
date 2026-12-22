@@ -6,12 +6,17 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   buildDateForMonth,
   CATEGORIES,
+  computeInvoiceMonth,
+  formatDayMonthBR,
+  formatMonthShort,
   getTodayDateStr,
   PAYMENT_METHODS,
   roundMoney,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type PaymentMethod,
+  type TagRecord,
   type TxStatus,
   type TxType,
 } from '@/lib/domain';
@@ -34,11 +39,16 @@ export interface TransactionFormPayload {
   category: Category;
   method: PaymentMethod;
   status: TxStatus;
+  creditCardId?: string;
+  invoiceMonth?: string;
+  tagIds?: string[];
 }
 
 interface TransactionModalProps {
   open: boolean;
   defaultMonth: string;
+  creditCards: CreditCardRecord[];
+  tags: TagRecord[];
   editingEntry: ResolvedEntry | null;
   editingSeries: FinancialSeriesRecord | null;
   onClose: () => void;
@@ -47,6 +57,8 @@ interface TransactionModalProps {
 
 function TransactionModalForm({
   defaultMonth,
+  creditCards,
+  tags,
   editingEntry,
   editingSeries,
   onClose,
@@ -79,9 +91,33 @@ function TransactionModalForm({
   );
   const [category, setCategory] = useState<Category>(editingEntry?.category ?? 'Supermercado');
   const [method, setMethod] = useState<PaymentMethod>(editingEntry?.method ?? 'Pix');
+  const [creditCardId, setCreditCardId] = useState<string>(
+    editingEntry?.creditCardId ?? editingSeries?.creditCardId ?? creditCards[0]?.id ?? ''
+  );
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
+    editingEntry?.tagIds ?? editingSeries?.tagIds ?? []
+  );
   const [paid, setPaid] = useState(editingEntry ? editingEntry.status === 'Pago' : true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const selectedCard =
+    method === 'Cartão de Crédito' && type === 'Despesa'
+      ? creditCards.find((c) => c.id === creditCardId)
+      : undefined;
+
+  const computedInvoiceMonth =
+    mode === 'single' && selectedCard
+      ? computeInvoiceMonth(date, selectedCard.closingDay, selectedCard.dueDay)
+      : undefined;
+
+  const toggleTag = (id: string) => {
+    setSelectedTagIds((prev) => {
+      if (prev.includes(id)) return prev.filter((t) => t !== id);
+      if (prev.length >= 10) return prev;
+      return [...prev, id];
+    });
+  };
 
   const isEditingSeries = Boolean(editingEntry && editingEntry.origin !== 'single');
 
@@ -133,6 +169,7 @@ function TransactionModalForm({
 
     setSaving(true);
     setError('');
+    const effectiveDueDay = selectedCard && mode !== 'single' ? selectedCard.dueDay : parsedDueDay;
     try {
       await onSubmit({
         mode,
@@ -140,14 +177,17 @@ function TransactionModalForm({
         type,
         description: descTrim,
         amount: finalAmount,
-        date: mode === 'single' ? date : buildDateForMonth(startMonth, parsedDueDay),
+        date: mode === 'single' ? date : buildDateForMonth(startMonth, effectiveDueDay),
         monthKey: editingEntry?.monthKey ?? (mode === 'single' ? date.slice(0, 7) : startMonth),
         endMonth: endMonth || undefined,
         totalInstallments: instCount,
-        dueDay: parsedDueDay,
+        dueDay: effectiveDueDay,
         category,
         method,
         status: paid ? 'Pago' : 'Pendente',
+        creditCardId: selectedCard?.id,
+        invoiceMonth: computedInvoiceMonth,
+        tagIds: selectedTagIds.length > 0 ? selectedTagIds : undefined,
       });
       onClose();
     } catch {
@@ -448,7 +488,16 @@ function TransactionModalForm({
               </span>
               <select
                 value={method}
-                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+                onChange={(e) => {
+                  const next = e.target.value as PaymentMethod;
+                  setMethod(next);
+                  if (next === 'Cartão de Crédito' && type === 'Despesa' && !editingEntry) {
+                    setPaid(false);
+                    if (!creditCardId && creditCards[0]) {
+                      setCreditCardId(creditCards[0].id);
+                    }
+                  }
+                }}
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
               >
                 {PAYMENT_METHODS.map((m) => (
@@ -458,6 +507,98 @@ function TransactionModalForm({
                 ))}
               </select>
             </label>
+          </div>
+        )}
+
+        {(!isEditingSeries || editScope === 'series') &&
+          method === 'Cartão de Crédito' &&
+          type === 'Despesa' && (
+            <div className="p-3.5 rounded-xl bg-dark-surface-container-low border border-dark-outline-variant/35 flex flex-col gap-2">
+              {creditCards.length === 0 ? (
+                <p className="text-xs text-dark-on-surface-variant">
+                  Nenhum cartão cadastrado ainda. Cadastre seus cartões em{' '}
+                  <strong className="text-dark-on-surface">Configurações → Cartões</strong> para
+                  somar as faturas automaticamente no mês de vencimento.
+                </p>
+              ) : (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold text-dark-on-surface-variant">
+                      Cartão de Crédito
+                    </span>
+                    <select
+                      value={creditCardId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setCreditCardId(nextId);
+                        const card = creditCards.find((c) => c.id === nextId);
+                        if (card && mode !== 'single') {
+                          setDueDay(String(card.dueDay));
+                        }
+                      }}
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
+                    >
+                      <option value="">Sem cartão vinculado</option>
+                      {creditCards.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.lastFour ? ` ••${c.lastFour}` : ''} (fecha dia {c.closingDay}, vence{' '}
+                          {c.dueDay})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedCard && mode === 'single' && computedInvoiceMonth && (
+                    <p className="text-[11px] text-dark-primary tabular-nums">
+                      Entra na fatura de{' '}
+                      <strong>{formatMonthShort(computedInvoiceMonth)}</strong> (vence em{' '}
+                      {formatDayMonthBR(
+                        buildDateForMonth(computedInvoiceMonth, selectedCard.dueDay)
+                      )}
+                      ) e soma no custo desse mês.
+                    </p>
+                  )}
+                  {selectedCard && mode !== 'single' && (
+                    <p className="text-[11px] text-dark-primary tabular-nums">
+                      A 1ª cobrança entra na fatura de{' '}
+                      <strong>{formatMonthShort(startMonth)}</strong> (vencimento dia{' '}
+                      {selectedCard.dueDay}).
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+        {(!isEditingSeries || editScope === 'series') && tags.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-dark-on-surface-variant">
+              Tags (opcional · máx. 10)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((tag) => {
+                const active = selectedTagIds.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => toggleTag(tag.id)}
+                    className={`min-h-[32px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      active
+                        ? 'text-dark-on-surface bg-dark-surface-bright'
+                        : 'border-dark-outline-variant/40 text-dark-on-surface-variant bg-dark-surface-container-lowest hover:text-dark-on-surface'
+                    }`}
+                    style={active ? { borderColor: tag.color } : undefined}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: tag.color }}
+                    />
+                    <span>{tag.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -495,6 +636,8 @@ function TransactionModalForm({
 export function TransactionModal({
   open,
   defaultMonth,
+  creditCards,
+  tags,
   editingEntry,
   editingSeries,
   onClose,
@@ -514,6 +657,8 @@ export function TransactionModal({
           <TransactionModalForm
             key={editingEntry ? `${editingEntry.id}-${editingEntry.amount}` : `new-${defaultMonth}`}
             defaultMonth={defaultMonth}
+            creditCards={creditCards}
+            tags={tags}
             editingEntry={editingEntry}
             editingSeries={editingSeries}
             onClose={onClose}

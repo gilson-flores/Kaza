@@ -3,13 +3,30 @@ import { z } from 'zod';
 export const TX_TYPES = ['Receita', 'Despesa'] as const;
 export type TxType = (typeof TX_TYPES)[number];
 
+// 25 categories (preserving all 9 original labels verbatim for zero breaking changes).
 export const CATEGORIES = [
   'Supermercado',
+  'Alimentação/Restaurantes',
+  'Delivery',
   'Moradia',
+  'Casa e Decoração',
   'Contas Fixas',
+  'Água/Luz/Gás',
+  'Internet/Telefone',
+  'Assinaturas',
   'Transporte',
+  'Combustível',
+  'Apps de Transporte',
+  'Manutenção Veículo',
   'Saúde',
+  'Farmácia',
+  'Educação',
   'Lazer',
+  'Viagens',
+  'Vestuário',
+  'Beleza e Cuidados',
+  'Pets',
+  'Impostos e Taxas',
   'Cartão/Parcelamentos',
   'Salário/Renda',
   'Outros',
@@ -49,11 +66,50 @@ export const SECTORS = [
 ] as const;
 export type Sector = (typeof SECTORS)[number];
 
+export const ACCENT_COLORS = [
+  '#10B981',
+  '#38BDF8',
+  '#A78BFA',
+  '#F59E0B',
+  '#F43F5E',
+  '#FB923C',
+  '#14B8A6',
+  '#94A3B8',
+] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number];
+
+export const ACCENT_COLOR_LABELS: Record<AccentColor, string> = {
+  '#10B981': 'Esmeralda',
+  '#38BDF8': 'Celeste',
+  '#A78BFA': 'Violeta',
+  '#F59E0B': 'Âmbar',
+  '#F43F5E': 'Rosa',
+  '#FB923C': 'Laranja',
+  '#14B8A6': 'Turquesa',
+  '#94A3B8': 'Ardósia',
+};
+
 export const MONTH_KEY_REGEX = /^\d{4}-\d{2}$/;
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+export const LAST_FOUR_REGEX = /^[0-9]{4}$/;
+export const BARCODE_REGEX = /^[0-9]{4,20}$/;
 
 // Validated Zod schemas strictly synchronized with firebase-blueprint.json & firestore.rules
+export const creditCardInputSchema = z.object({
+  name: z.string().trim().min(1, 'Informe o nome do cartão').max(50, 'Máximo de 50 caracteres'),
+  closingDay: z.number().int().min(1, 'Dia entre 1 e 31').max(31, 'Dia entre 1 e 31'),
+  dueDay: z.number().int().min(1, 'Dia entre 1 e 31').max(31, 'Dia entre 1 e 31'),
+  creditLimit: z.number().finite().min(0, 'Limite não pode ser negativo').max(10_000_000),
+  lastFour: z.string().regex(LAST_FOUR_REGEX, 'Use exatamente 4 dígitos').optional(),
+  color: z.enum(ACCENT_COLORS),
+});
+
+export const tagInputSchema = z.object({
+  name: z.string().trim().min(1, 'Informe o nome da tag').max(30, 'Máximo de 30 caracteres'),
+  color: z.enum(ACCENT_COLORS),
+});
+
 export const transactionInputSchema = z.object({
   type: z.enum(TX_TYPES),
   description: z.string().trim().min(1, 'Informe uma descrição').max(120, 'Máximo de 120 caracteres'),
@@ -62,6 +118,9 @@ export const transactionInputSchema = z.object({
   category: z.enum(CATEGORIES),
   method: z.enum(PAYMENT_METHODS),
   status: z.enum(TX_STATUSES),
+  creditCardId: z.string().regex(ID_REGEX, 'Cartão inválido').optional(),
+  invoiceMonth: z.string().regex(MONTH_KEY_REGEX, 'Mês de fatura inválido').optional(),
+  tagIds: z.array(z.string().regex(ID_REGEX)).max(10, 'Máximo de 10 tags por lançamento').optional(),
 });
 
 export const seriesInputSchema = z
@@ -76,6 +135,8 @@ export const seriesInputSchema = z
     endMonth: z.string().regex(MONTH_KEY_REGEX, 'Mês final inválido').optional(),
     totalInstallments: z.number().int().min(2, 'Mínimo de 2 parcelas').max(120, 'Máximo de 120 parcelas').optional(),
     dueDay: z.number().int().min(1).max(31),
+    creditCardId: z.string().regex(ID_REGEX, 'Cartão inválido').optional(),
+    tagIds: z.array(z.string().regex(ID_REGEX)).max(10, 'Máximo de 10 tags por lançamento').optional(),
   })
   .refine(
     (data) => (data.kind === 'installment' ? typeof data.totalInstallments === 'number' : data.totalInstallments === undefined),
@@ -83,11 +144,18 @@ export const seriesInputSchema = z
   );
 
 export const catalogProductInputSchema = z.object({
-  name: z.string().trim().min(1, 'Informe o nome genérico').max(100, 'Máximo de 100 caracteres'),
+  name: z.string().trim().min(1, 'Informe o nome do produto').max(100, 'Máximo de 100 caracteres'),
   sector: z.enum(SECTORS),
+  barcode: z.string().regex(BARCODE_REGEX, 'Código deve conter de 4 a 20 dígitos').optional(),
+  isWeighed: z.boolean().optional(),
   lastPrice: z.number().finite().min(0, 'Preço não pode ser negativo').max(100_000),
   prevPrice: z.number().finite().min(0, 'Preço não pode ser negativo').max(100_000),
   defaultUnit: z.enum(UNITS),
+});
+
+export const shoppingListInputSchema = z.object({
+  name: z.string().trim().min(1, 'Informe o nome da lista').max(80, 'Máximo de 80 caracteres'),
+  limitAmount: z.number().finite().min(10, 'Mínimo de R$ 10').max(1_000_000).optional(),
 });
 
 export interface UserProfile {
@@ -95,6 +163,27 @@ export interface UserProfile {
   monthlyBudget: number;
   defaultCartLimit: number;
   categoryBudgets: Partial<Record<Category, number>>;
+  sheetsSpreadsheetId?: string;
+  sheetsSpreadsheetUrl?: string;
+}
+
+export interface CreditCardRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  closingDay: number;
+  dueDay: number;
+  creditLimit: number;
+  lastFour?: string;
+  color: AccentColor;
+}
+
+export interface TagRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  normalizedName: string;
+  color: AccentColor;
 }
 
 export interface TransactionRecord {
@@ -109,6 +198,9 @@ export interface TransactionRecord {
   method: PaymentMethod;
   status: TxStatus;
   sourcePurchaseId?: string;
+  creditCardId?: string;
+  invoiceMonth?: string;
+  tagIds?: string[];
 }
 
 export interface FinancialSeriesRecord {
@@ -124,6 +216,8 @@ export interface FinancialSeriesRecord {
   endMonth?: string;
   totalInstallments?: number;
   dueDay: number;
+  creditCardId?: string;
+  tagIds?: string[];
 }
 
 export interface SeriesOverrideRecord {
@@ -143,6 +237,8 @@ export interface CatalogProductRecord {
   name: string;
   normalizedName: string;
   sector: Sector;
+  barcode?: string;
+  isWeighed?: boolean;
   lastPrice: number;
   prevPrice: number;
   defaultUnit: UnitType;
@@ -153,6 +249,7 @@ export interface CartItem {
   id: string;
   productId?: string;
   name: string;
+  barcode?: string;
   unit: UnitType;
   price: number;
   basePrice?: number;
@@ -170,6 +267,25 @@ export interface ShoppingCartState {
   items: CartItem[];
 }
 
+export interface ShoppingListItem {
+  id: string;
+  productId?: string;
+  name: string;
+  barcode?: string;
+  unit: UnitType;
+  qty: number;
+  lastPrice?: number;
+}
+
+export interface ShoppingListRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  limitAmount?: number;
+  items: ShoppingListItem[];
+  lastUsedAt?: string;
+}
+
 export interface PurchaseRecord {
   id: string;
   ownerId: string;
@@ -178,6 +294,27 @@ export interface PurchaseRecord {
   totalAmount: number;
   wholesaleSavings: number;
   itemCount: number;
+  sourceListName?: string;
+  paymentMethod?: PaymentMethod;
+  creditCardId?: string;
+  invoiceMonth?: string;
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  ownerId: string;
+  purchaseId: string;
+  productId?: string;
+  productName: string;
+  barcode?: string;
+  date: string;
+  monthKey: string;
+  unit: UnitType;
+  qty: number;
+  unitPrice: number;
+  basePrice: number;
+  subtotal: number;
+  wholesaleSaved: number;
 }
 
 // --- Pure Formatting & Math Utilities ---
@@ -281,13 +418,64 @@ export function buildDateForMonth(monthKey: string, desiredDay: number): string 
   return `${year}-${String(month).padStart(2, '0')}-${String(clamped).padStart(2, '0')}`;
 }
 
+/**
+ * Computes the invoice due month (YYYY-MM) for a purchase made on `purchaseDateStr`
+ * on a card with `closingDay` and `dueDay`.
+ * - Purchases on or before closingDay enter the current month's closing cycle.
+ * - Purchases after closingDay roll into the next month's closing cycle.
+ * - If dueDay <= closingDay, the invoice falls due in the month AFTER closing.
+ */
+export function computeInvoiceMonth(
+  purchaseDateStr: string,
+  closingDay: number,
+  dueDay: number
+): string {
+  if (!DATE_REGEX.test(purchaseDateStr)) return getCurrentMonthKey();
+  const [yStr, mStr, dStr] = purchaseDateStr.split('-');
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const purchaseDay = Number(dStr);
+  const purchaseMonthKey = `${yStr}-${mStr}`;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const effectiveClosing = Math.max(1, Math.min(closingDay, daysInMonth));
+  const closingOffset = purchaseDay <= effectiveClosing ? 0 : 1;
+  const dueOffset = dueDay <= closingDay ? 1 : 0;
+  return shiftMonthKey(purchaseMonthKey, closingOffset + dueOffset);
+}
+
+/** Returns the closing date (YYYY-MM-DD) for an invoice due in `invoiceMonth`. */
+export function computeInvoiceClosingDate(
+  invoiceMonth: string,
+  closingDay: number,
+  dueDay: number
+): string {
+  const closingMonth = dueDay <= closingDay ? shiftMonthKey(invoiceMonth, -1) : invoiceMonth;
+  return buildDateForMonth(closingMonth, closingDay);
+}
+
 export const CATEGORY_COLORS: Record<Category, string> = {
   Supermercado: '#4EDEA3',
+  'Alimentação/Restaurantes': '#2DD4BF',
+  Delivery: '#FB923C',
   Moradia: '#10B981',
+  'Casa e Decoração': '#34D399',
   'Contas Fixas': '#9ED2B5',
+  'Água/Luz/Gás': '#6EE7B7',
+  'Internet/Telefone': '#60A5FA',
+  Assinaturas: '#818CF8',
   Transporte: '#86948A',
+  Combustível: '#FBBF24',
+  'Apps de Transporte': '#FCD34D',
+  'Manutenção Veículo': '#94A3B8',
   Saúde: '#38BDF8',
+  Farmácia: '#22D3EE',
+  Educação: '#6366F1',
   Lazer: '#A78BFA',
+  Viagens: '#C084FC',
+  Vestuário: '#F472B6',
+  'Beleza e Cuidados': '#FB7185',
+  Pets: '#FDBA74',
+  'Impostos e Taxas': '#EF4444',
   'Cartão/Parcelamentos': '#F59E0B',
   'Salário/Renda': '#34D399',
   Outros: '#64748B',

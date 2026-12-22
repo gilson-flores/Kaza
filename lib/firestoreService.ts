@@ -18,22 +18,32 @@ import {
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 import {
+  BARCODE_REGEX,
   catalogProductInputSchema,
+  creditCardInputSchema,
   getTodayDateStr,
   makeSafeId,
   normalizeText,
   roundMoney,
   seriesInputSchema,
+  shoppingListInputSchema,
+  tagInputSchema,
   transactionInputSchema,
+  type AccentColor,
   type CartItem,
   type CatalogProductRecord,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type PaymentMethod,
+  type PriceHistoryEntry,
   type PurchaseRecord,
   type Sector,
   type SeriesOverrideRecord,
   type ShoppingCartState,
+  type ShoppingListItem,
+  type ShoppingListRecord,
+  type TagRecord,
   type TransactionRecord,
   type TxStatus,
   type TxType,
@@ -65,8 +75,39 @@ function activeCartRef(uid: string) {
   return doc(db, 'users', uid, 'carts', 'active');
 }
 
+function shoppingListsColRef(uid: string) {
+  return collection(db, 'users', uid, 'shoppingLists');
+}
+
 function purchasesColRef(uid: string) {
   return collection(db, 'users', uid, 'purchases');
+}
+
+function priceHistoryColRef(uid: string) {
+  return collection(db, 'users', uid, 'priceHistory');
+}
+
+function creditCardsColRef(uid: string) {
+  return collection(db, 'users', uid, 'creditCards');
+}
+
+function tagsColRef(uid: string) {
+  return collection(db, 'users', uid, 'tags');
+}
+
+function cleanTagIds(tagIds?: string[]): string[] {
+  if (!Array.isArray(tagIds)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tagIds) {
+    const id = String(raw).trim();
+    if (!id || id.length > 128 || !/^[a-zA-Z0-9_\-]+$/.test(id)) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 10) break;
+  }
+  return out;
 }
 
 function sanitizeCartItems(items: CartItem[]): Record<string, unknown>[] {
@@ -81,6 +122,7 @@ function sanitizeCartItems(items: CartItem[]): Record<string, unknown>[] {
       wholesaleSaved: roundMoney(Math.max(0, Number(item.wholesaleSaved) || 0)),
     };
     if (item.productId) clean.productId = String(item.productId).slice(0, 128);
+    if (item.barcode && BARCODE_REGEX.test(item.barcode)) clean.barcode = item.barcode;
     if (typeof item.basePrice === 'number' && Number.isFinite(item.basePrice)) {
       clean.basePrice = roundMoney(Math.max(0, item.basePrice));
     }
@@ -90,6 +132,23 @@ function sanitizeCartItems(items: CartItem[]): Record<string, unknown>[] {
     }
     if (typeof item.wholesalePrice === 'number' && Number.isFinite(item.wholesalePrice)) {
       clean.wholesalePrice = roundMoney(Math.max(0, item.wholesalePrice));
+    }
+    return clean;
+  });
+}
+
+function sanitizeShoppingListItems(items: ShoppingListItem[]): Record<string, unknown>[] {
+  return items.slice(0, 150).map((item) => {
+    const clean: Record<string, unknown> = {
+      id: String(item.id).slice(0, 64),
+      name: String(item.name).trim().slice(0, 100),
+      unit: item.unit === 'Kg' ? 'Kg' : 'Unidade',
+      qty: Math.max(0.01, Math.round((Number(item.qty) || 1) * 1000) / 1000),
+    };
+    if (item.productId) clean.productId = String(item.productId).slice(0, 128);
+    if (item.barcode && BARCODE_REGEX.test(item.barcode)) clean.barcode = item.barcode;
+    if (typeof item.lastPrice === 'number' && Number.isFinite(item.lastPrice) && item.lastPrice >= 0) {
+      clean.lastPrice = roundMoney(item.lastPrice);
     }
     return clean;
   });
@@ -106,6 +165,8 @@ export async function ensureUserProfile(uid: string): Promise<UserProfile> {
         monthlyBudget: Number(data.monthlyBudget ?? 0),
         defaultCartLimit: Number(data.defaultCartLimit ?? 350),
         categoryBudgets: (data.categoryBudgets as Partial<Record<Category, number>>) ?? {},
+        sheetsSpreadsheetId: data.sheetsSpreadsheetId ? String(data.sheetsSpreadsheetId) : undefined,
+        sheetsSpreadsheetUrl: data.sheetsSpreadsheetUrl ? String(data.sheetsSpreadsheetUrl) : undefined,
       };
     }
 
@@ -128,25 +189,65 @@ export async function ensureUserProfile(uid: string): Promise<UserProfile> {
 
 export interface LoadedWorkspace {
   profile: UserProfile;
+  creditCards: CreditCardRecord[];
+  tags: TagRecord[];
   transactions: TransactionRecord[];
   series: FinancialSeriesRecord[];
   overrides: SeriesOverrideRecord[];
   catalog: CatalogProductRecord[];
   cart: ShoppingCartState;
   cartExists: boolean;
+  shoppingLists: ShoppingListRecord[];
+  purchases: PurchaseRecord[];
+  priceHistory: PriceHistoryEntry[];
 }
 
 export async function loadUserWorkspace(uid: string): Promise<LoadedWorkspace> {
   const profile = await ensureUserProfile(uid);
 
   try {
-    const [txSnap, seriesSnap, ovSnap, catSnap, cartSnap] = await Promise.all([
-      getDocs(query(txColRef(uid), where('ownerId', '==', uid), limit(500))),
-      getDocs(query(seriesColRef(uid), where('ownerId', '==', uid), limit(200))),
-      getDocs(query(overridesColRef(uid), where('ownerId', '==', uid), limit(500))),
-      getDocs(query(catalogColRef(uid), where('ownerId', '==', uid), limit(500))),
-      getDoc(activeCartRef(uid)),
-    ]);
+    const [txSnap, seriesSnap, ovSnap, catSnap, cartSnap, listSnap, purSnap, histSnap, cardSnap, tagSnap] =
+      await Promise.all([
+        getDocs(query(txColRef(uid), where('ownerId', '==', uid), limit(500))),
+        getDocs(query(seriesColRef(uid), where('ownerId', '==', uid), limit(200))),
+        getDocs(query(overridesColRef(uid), where('ownerId', '==', uid), limit(500))),
+        getDocs(query(catalogColRef(uid), where('ownerId', '==', uid), limit(500))),
+        getDoc(activeCartRef(uid)),
+        getDocs(query(shoppingListsColRef(uid), where('ownerId', '==', uid), limit(50))),
+        getDocs(query(purchasesColRef(uid), where('ownerId', '==', uid), limit(200))),
+        getDocs(query(priceHistoryColRef(uid), where('ownerId', '==', uid), limit(1500))),
+        getDocs(query(creditCardsColRef(uid), where('ownerId', '==', uid), limit(30))),
+        getDocs(query(tagsColRef(uid), where('ownerId', '==', uid), limit(80))),
+      ]);
+
+    const creditCards: CreditCardRecord[] = cardSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId),
+          name: String(data.name),
+          closingDay: Number(data.closingDay ?? 1),
+          dueDay: Number(data.dueDay ?? 10),
+          creditLimit: roundMoney(Number(data.creditLimit ?? 0)),
+          lastFour: data.lastFour ? String(data.lastFour) : undefined,
+          color: (data.color as AccentColor) ?? '#10B981',
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+    const tags: TagRecord[] = tagSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId),
+          name: String(data.name),
+          normalizedName: String(data.normalizedName),
+          color: (data.color as AccentColor) ?? '#38BDF8',
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
     const transactions: TransactionRecord[] = txSnap.docs.map((d) => {
       const data = d.data();
@@ -162,6 +263,9 @@ export async function loadUserWorkspace(uid: string): Promise<LoadedWorkspace> {
         method: data.method as PaymentMethod,
         status: data.status as TxStatus,
         sourcePurchaseId: data.sourcePurchaseId ? String(data.sourcePurchaseId) : undefined,
+        creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+        invoiceMonth: data.invoiceMonth ? String(data.invoiceMonth) : undefined,
+        tagIds: Array.isArray(data.tagIds) ? (data.tagIds as string[]) : undefined,
       };
     });
 
@@ -181,6 +285,8 @@ export async function loadUserWorkspace(uid: string): Promise<LoadedWorkspace> {
         totalInstallments:
           typeof data.totalInstallments === 'number' ? data.totalInstallments : undefined,
         dueDay: Number(data.dueDay),
+        creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+        tagIds: Array.isArray(data.tagIds) ? (data.tagIds as string[]) : undefined,
       };
     });
 
@@ -209,6 +315,8 @@ export async function loadUserWorkspace(uid: string): Promise<LoadedWorkspace> {
         name: String(data.name),
         normalizedName: String(data.normalizedName),
         sector: data.sector as Sector,
+        barcode: data.barcode ? String(data.barcode) : undefined,
+        isWeighed: typeof data.isWeighed === 'boolean' ? data.isWeighed : undefined,
         lastPrice: roundMoney(Number(data.lastPrice ?? 0)),
         prevPrice: roundMoney(Number(data.prevPrice ?? 0)),
         defaultUnit: (data.defaultUnit as UnitType) ?? 'Unidade',
@@ -231,9 +339,92 @@ export async function loadUserWorkspace(uid: string): Promise<LoadedWorkspace> {
       };
     }
 
-    return { profile, transactions, series, overrides, catalog, cart, cartExists };
+    const shoppingLists: ShoppingListRecord[] = listSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId),
+        name: String(data.name),
+        limitAmount: typeof data.limitAmount === 'number' ? Number(data.limitAmount) : undefined,
+        items: Array.isArray(data.items) ? (data.items as ShoppingListItem[]) : [],
+        lastUsedAt: data.lastUsedAt ? String(data.lastUsedAt) : undefined,
+      };
+    });
+
+    const purchases: PurchaseRecord[] = purSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId),
+          date: String(data.date),
+          monthKey: String(data.monthKey),
+          totalAmount: roundMoney(Number(data.totalAmount ?? 0)),
+          wholesaleSavings: roundMoney(Number(data.wholesaleSavings ?? 0)),
+          itemCount: Number(data.itemCount ?? 0),
+          sourceListName: data.sourceListName ? String(data.sourceListName) : undefined,
+          paymentMethod: data.paymentMethod ? (data.paymentMethod as PaymentMethod) : undefined,
+          creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+          invoiceMonth: data.invoiceMonth ? String(data.invoiceMonth) : undefined,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const priceHistory: PriceHistoryEntry[] = histSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          ownerId: String(data.ownerId),
+          purchaseId: String(data.purchaseId),
+          productId: data.productId ? String(data.productId) : undefined,
+          productName: String(data.productName),
+          barcode: data.barcode ? String(data.barcode) : undefined,
+          date: String(data.date),
+          monthKey: String(data.monthKey),
+          unit: (data.unit as UnitType) ?? 'Unidade',
+          qty: Number(data.qty ?? 1),
+          unitPrice: roundMoney(Number(data.unitPrice ?? 0)),
+          basePrice: roundMoney(Number(data.basePrice ?? 0)),
+          subtotal: roundMoney(Number(data.subtotal ?? 0)),
+          wholesaleSaved: roundMoney(Number(data.wholesaleSaved ?? 0)),
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    return {
+      profile,
+      creditCards,
+      tags,
+      transactions,
+      series,
+      overrides,
+      catalog,
+      cart,
+      cartExists,
+      shoppingLists,
+      purchases,
+      priceHistory,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, `users/${uid}`);
+  }
+}
+
+export async function saveSheetsReference(
+  uid: string,
+  spreadsheetId: string,
+  spreadsheetUrl: string
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(userDocRef(uid), {
+      sheetsSpreadsheetId: spreadsheetId.slice(0, 128),
+      sheetsSpreadsheetUrl: spreadsheetUrl.slice(0, 300),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -272,6 +463,215 @@ export async function updateBudgets(
   }
 }
 
+export async function createCreditCard(
+  uid: string,
+  rawInput: {
+    name: string;
+    closingDay: number;
+    dueDay: number;
+    creditLimit: number;
+    lastFour?: string;
+    color: AccentColor;
+  }
+): Promise<CreditCardRecord> {
+  const digitsLastFour = rawInput.lastFour?.replace(/\D/g, '').slice(0, 4) || undefined;
+  const parsed = creditCardInputSchema.parse({
+    name: rawInput.name,
+    closingDay: Math.round(rawInput.closingDay),
+    dueDay: Math.round(rawInput.dueDay),
+    creditLimit: roundMoney(Math.max(0, rawInput.creditLimit)),
+    lastFour: digitsLastFour,
+    color: rawInput.color,
+  });
+  const id = makeSafeId('cc');
+  const path = `users/${uid}/creditCards/${id}`;
+  const docData: Record<string, unknown> = {
+    ownerId: uid,
+    name: parsed.name,
+    closingDay: parsed.closingDay,
+    dueDay: parsed.dueDay,
+    creditLimit: parsed.creditLimit,
+    color: parsed.color,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (parsed.lastFour) docData.lastFour = parsed.lastFour;
+
+  try {
+    await setDoc(doc(creditCardsColRef(uid), id), docData);
+    return { id, ownerId: uid, ...parsed };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCreditCard(
+  uid: string,
+  cardId: string,
+  rawInput: {
+    name: string;
+    closingDay: number;
+    dueDay: number;
+    creditLimit: number;
+    lastFour?: string;
+    color: AccentColor;
+  }
+): Promise<CreditCardRecord> {
+  const digitsLastFour = rawInput.lastFour?.replace(/\D/g, '').slice(0, 4) || undefined;
+  const parsed = creditCardInputSchema.parse({
+    name: rawInput.name,
+    closingDay: Math.round(rawInput.closingDay),
+    dueDay: Math.round(rawInput.dueDay),
+    creditLimit: roundMoney(Math.max(0, rawInput.creditLimit)),
+    lastFour: digitsLastFour,
+    color: rawInput.color,
+  });
+  const path = `users/${uid}/creditCards/${cardId}`;
+
+  try {
+    await updateDoc(doc(creditCardsColRef(uid), cardId), {
+      name: parsed.name,
+      closingDay: parsed.closingDay,
+      dueDay: parsed.dueDay,
+      creditLimit: parsed.creditLimit,
+      lastFour: parsed.lastFour ? parsed.lastFour : deleteField(),
+      color: parsed.color,
+      updatedAt: serverTimestamp(),
+    });
+    return { id: cardId, ownerId: uid, ...parsed };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCreditCard(uid: string, cardId: string): Promise<void> {
+  const path = `users/${uid}/creditCards/${cardId}`;
+  try {
+    await deleteDoc(doc(creditCardsColRef(uid), cardId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createTag(
+  uid: string,
+  rawInput: { name: string; color: AccentColor }
+): Promise<TagRecord> {
+  const parsed = tagInputSchema.parse(rawInput);
+  const normalizedName = normalizeText(parsed.name).slice(0, 30) || parsed.name.toLowerCase().slice(0, 30);
+  const id = makeSafeId('tag');
+  const path = `users/${uid}/tags/${id}`;
+
+  try {
+    await setDoc(doc(tagsColRef(uid), id), {
+      ownerId: uid,
+      name: parsed.name,
+      normalizedName,
+      color: parsed.color,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id, ownerId: uid, name: parsed.name, normalizedName, color: parsed.color };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTag(
+  uid: string,
+  tagId: string,
+  rawInput: { name: string; color: AccentColor }
+): Promise<TagRecord> {
+  const parsed = tagInputSchema.parse(rawInput);
+  const normalizedName = normalizeText(parsed.name).slice(0, 30) || parsed.name.toLowerCase().slice(0, 30);
+  const path = `users/${uid}/tags/${tagId}`;
+
+  try {
+    await updateDoc(doc(tagsColRef(uid), tagId), {
+      name: parsed.name,
+      normalizedName,
+      color: parsed.color,
+      updatedAt: serverTimestamp(),
+    });
+    return { id: tagId, ownerId: uid, name: parsed.name, normalizedName, color: parsed.color };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTag(uid: string, tagId: string): Promise<void> {
+  const path = `users/${uid}/tags/${tagId}`;
+  try {
+    await deleteDoc(doc(tagsColRef(uid), tagId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function payCardInvoiceAtomic(
+  uid: string,
+  invoiceMonth: string,
+  pendingEntries: {
+    origin: 'single' | 'fixed' | 'installment';
+    id: string;
+    seriesId?: string;
+    existingOverride?: SeriesOverrideRecord;
+  }[]
+): Promise<{
+  updatedSingleIds: string[];
+  upsertedOverrides: SeriesOverrideRecord[];
+}> {
+  if (pendingEntries.length === 0) {
+    return { updatedSingleIds: [], upsertedOverrides: [] };
+  }
+  const path = `users/${uid}/payInvoice/${invoiceMonth}`;
+  const batch = writeBatch(db);
+  const updatedSingleIds: string[] = [];
+  const upsertedOverrides: SeriesOverrideRecord[] = [];
+
+  for (const item of pendingEntries.slice(0, 400)) {
+    if (item.origin === 'single') {
+      batch.update(doc(txColRef(uid), item.id), {
+        status: 'Pago',
+        updatedAt: serverTimestamp(),
+      });
+      updatedSingleIds.push(item.id);
+    } else if (item.seriesId) {
+      const ovId = `${item.seriesId}_${invoiceMonth}`;
+      if (item.existingOverride) {
+        batch.update(doc(overridesColRef(uid), ovId), {
+          status: 'Pago',
+          updatedAt: serverTimestamp(),
+        });
+        upsertedOverrides.push({ ...item.existingOverride, status: 'Pago' });
+      } else {
+        batch.set(doc(overridesColRef(uid), ovId), {
+          ownerId: uid,
+          seriesId: item.seriesId,
+          monthKey: invoiceMonth,
+          status: 'Pago',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        upsertedOverrides.push({
+          id: ovId,
+          ownerId: uid,
+          seriesId: item.seriesId,
+          monthKey: invoiceMonth,
+          status: 'Pago',
+        });
+      }
+    }
+  }
+
+  try {
+    await batch.commit();
+    return { updatedSingleIds, upsertedOverrides };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function createTransaction(
   uid: string,
   rawInput: {
@@ -282,24 +682,43 @@ export async function createTransaction(
     category: Category;
     method: PaymentMethod;
     status: TxStatus;
+    creditCardId?: string;
+    invoiceMonth?: string;
+    tagIds?: string[];
   }
 ): Promise<TransactionRecord> {
+  const tags = cleanTagIds(rawInput.tagIds);
+  const hasCard = rawInput.method === 'Cartão de Crédito' && Boolean(rawInput.creditCardId);
   const parsed = transactionInputSchema.parse({
     ...rawInput,
     amount: roundMoney(rawInput.amount),
+    creditCardId: hasCard ? rawInput.creditCardId : undefined,
+    invoiceMonth: hasCard ? rawInput.invoiceMonth : undefined,
+    tagIds: tags.length > 0 ? tags : undefined,
   });
   const id = makeSafeId('tx');
   const monthKey = parsed.date.slice(0, 7);
   const path = `users/${uid}/transactions/${id}`;
 
+  const docData: Record<string, unknown> = {
+    ownerId: uid,
+    type: parsed.type,
+    description: parsed.description,
+    amount: parsed.amount,
+    date: parsed.date,
+    monthKey,
+    category: parsed.category,
+    method: parsed.method,
+    status: parsed.status,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (parsed.creditCardId) docData.creditCardId = parsed.creditCardId;
+  if (parsed.invoiceMonth) docData.invoiceMonth = parsed.invoiceMonth;
+  if (parsed.tagIds && parsed.tagIds.length > 0) docData.tagIds = parsed.tagIds;
+
   try {
-    await setDoc(doc(txColRef(uid), id), {
-      ownerId: uid,
-      ...parsed,
-      monthKey,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(txColRef(uid), id), docData);
     return {
       id,
       ownerId: uid,
@@ -322,11 +741,19 @@ export async function updateTransaction(
     category: Category;
     method: PaymentMethod;
     status: TxStatus;
+    creditCardId?: string;
+    invoiceMonth?: string;
+    tagIds?: string[];
   }
 ): Promise<TransactionRecord> {
+  const tags = cleanTagIds(rawInput.tagIds);
+  const hasCard = rawInput.method === 'Cartão de Crédito' && Boolean(rawInput.creditCardId);
   const parsed = transactionInputSchema.parse({
     ...rawInput,
     amount: roundMoney(rawInput.amount),
+    creditCardId: hasCard ? rawInput.creditCardId : undefined,
+    invoiceMonth: hasCard ? rawInput.invoiceMonth : undefined,
+    tagIds: tags.length > 0 ? tags : undefined,
   });
   const monthKey = parsed.date.slice(0, 7);
   const path = `users/${uid}/transactions/${id}`;
@@ -341,6 +768,9 @@ export async function updateTransaction(
       category: parsed.category,
       method: parsed.method,
       status: parsed.status,
+      creditCardId: parsed.creditCardId ? parsed.creditCardId : deleteField(),
+      invoiceMonth: parsed.invoiceMonth ? parsed.invoiceMonth : deleteField(),
+      tagIds: parsed.tagIds && parsed.tagIds.length > 0 ? parsed.tagIds : deleteField(),
       updatedAt: serverTimestamp(),
     });
     return { id, ownerId: uid, ...parsed, monthKey };
@@ -387,13 +817,19 @@ export async function createSeries(
     endMonth?: string;
     totalInstallments?: number;
     dueDay: number;
+    creditCardId?: string;
+    tagIds?: string[];
   }
 ): Promise<FinancialSeriesRecord> {
+  const tags = cleanTagIds(rawInput.tagIds);
+  const hasCard = rawInput.method === 'Cartão de Crédito' && Boolean(rawInput.creditCardId);
   const parsed = seriesInputSchema.parse({
     ...rawInput,
     amount: roundMoney(rawInput.amount),
     endMonth: rawInput.endMonth || undefined,
     totalInstallments: rawInput.kind === 'installment' ? rawInput.totalInstallments : undefined,
+    creditCardId: hasCard ? rawInput.creditCardId : undefined,
+    tagIds: tags.length > 0 ? tags : undefined,
   });
 
   const id = makeSafeId(parsed.kind === 'fixed' ? 'fix' : 'par');
@@ -415,6 +851,8 @@ export async function createSeries(
   if (parsed.kind === 'installment' && parsed.totalInstallments) {
     docData.totalInstallments = parsed.totalInstallments;
   }
+  if (parsed.creditCardId) docData.creditCardId = parsed.creditCardId;
+  if (parsed.tagIds && parsed.tagIds.length > 0) docData.tagIds = parsed.tagIds;
 
   try {
     await setDoc(doc(seriesColRef(uid), id), docData);
@@ -431,6 +869,8 @@ export async function createSeries(
       endMonth: parsed.endMonth,
       totalInstallments: parsed.totalInstallments,
       dueDay: parsed.dueDay,
+      creditCardId: parsed.creditCardId,
+      tagIds: parsed.tagIds,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -451,13 +891,19 @@ export async function updateSeries(
     endMonth?: string;
     totalInstallments?: number;
     dueDay: number;
+    creditCardId?: string;
+    tagIds?: string[];
   }
 ): Promise<FinancialSeriesRecord> {
+  const tags = cleanTagIds(rawInput.tagIds);
+  const hasCard = rawInput.method === 'Cartão de Crédito' && Boolean(rawInput.creditCardId);
   const parsed = seriesInputSchema.parse({
     ...rawInput,
     amount: roundMoney(rawInput.amount),
     endMonth: rawInput.endMonth || undefined,
     totalInstallments: rawInput.kind === 'installment' ? rawInput.totalInstallments : undefined,
+    creditCardId: hasCard ? rawInput.creditCardId : undefined,
+    tagIds: tags.length > 0 ? tags : undefined,
   });
 
   const path = `users/${uid}/series/${id}`;
@@ -470,6 +916,8 @@ export async function updateSeries(
     startMonth: parsed.startMonth,
     dueDay: parsed.dueDay,
     endMonth: parsed.endMonth ? parsed.endMonth : deleteField(),
+    creditCardId: parsed.creditCardId ? parsed.creditCardId : deleteField(),
+    tagIds: parsed.tagIds && parsed.tagIds.length > 0 ? parsed.tagIds : deleteField(),
     updatedAt: serverTimestamp(),
   };
   if (parsed.kind === 'installment' && parsed.totalInstallments) {
@@ -491,6 +939,8 @@ export async function updateSeries(
       endMonth: parsed.endMonth,
       totalInstallments: parsed.totalInstallments,
       dueDay: parsed.dueDay,
+      creditCardId: parsed.creditCardId,
+      tagIds: parsed.tagIds,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -581,6 +1031,8 @@ export async function createCatalogProduct(
   rawInput: {
     name: string;
     sector: Sector;
+    barcode?: string;
+    isWeighed?: boolean;
     lastPrice: number;
     prevPrice?: number;
     defaultUnit: UnitType;
@@ -591,10 +1043,13 @@ export async function createCatalogProduct(
     typeof rawInput.prevPrice === 'number'
       ? roundMoney(Math.max(0, rawInput.prevPrice))
       : normalizedPrice;
+  const cleanBarcode = rawInput.barcode?.replace(/\D/g, '') || undefined;
 
   const parsed = catalogProductInputSchema.parse({
     name: rawInput.name,
     sector: rawInput.sector,
+    barcode: cleanBarcode,
+    isWeighed: rawInput.isWeighed,
     lastPrice: normalizedPrice,
     prevPrice: normalizedPrev,
     defaultUnit: rawInput.defaultUnit,
@@ -603,25 +1058,30 @@ export async function createCatalogProduct(
   const normalizedName = normalizeText(parsed.name);
   const id = makeSafeId('prod');
   const path = `users/${uid}/catalog/${id}`;
+  const docData: Record<string, unknown> = {
+    ownerId: uid,
+    name: parsed.name,
+    normalizedName,
+    sector: parsed.sector,
+    lastPrice: parsed.lastPrice,
+    prevPrice: parsed.prevPrice,
+    defaultUnit: parsed.defaultUnit,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (parsed.barcode) docData.barcode = parsed.barcode;
+  if (typeof parsed.isWeighed === 'boolean') docData.isWeighed = parsed.isWeighed;
 
   try {
-    await setDoc(doc(catalogColRef(uid), id), {
-      ownerId: uid,
-      name: parsed.name,
-      normalizedName,
-      sector: parsed.sector,
-      lastPrice: parsed.lastPrice,
-      prevPrice: parsed.prevPrice,
-      defaultUnit: parsed.defaultUnit,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(catalogColRef(uid), id), docData);
     return {
       id,
       ownerId: uid,
       name: parsed.name,
       normalizedName,
       sector: parsed.sector,
+      barcode: parsed.barcode,
+      isWeighed: parsed.isWeighed,
       lastPrice: parsed.lastPrice,
       prevPrice: parsed.prevPrice,
       defaultUnit: parsed.defaultUnit,
@@ -637,15 +1097,20 @@ export async function updateCatalogProduct(
   rawInput: {
     name: string;
     sector: Sector;
+    barcode?: string;
+    isWeighed?: boolean;
     lastPrice: number;
     prevPrice: number;
     defaultUnit: UnitType;
     lastPurchasedAt?: string;
   }
 ): Promise<CatalogProductRecord> {
+  const cleanBarcode = rawInput.barcode?.replace(/\D/g, '') || undefined;
   const parsed = catalogProductInputSchema.parse({
     name: rawInput.name,
     sector: rawInput.sector,
+    barcode: cleanBarcode,
+    isWeighed: rawInput.isWeighed,
     lastPrice: roundMoney(Math.max(0, rawInput.lastPrice)),
     prevPrice: roundMoney(Math.max(0, rawInput.prevPrice)),
     defaultUnit: rawInput.defaultUnit,
@@ -657,11 +1122,15 @@ export async function updateCatalogProduct(
     name: parsed.name,
     normalizedName,
     sector: parsed.sector,
+    barcode: parsed.barcode ? parsed.barcode : deleteField(),
     lastPrice: parsed.lastPrice,
     prevPrice: parsed.prevPrice,
     defaultUnit: parsed.defaultUnit,
     updatedAt: serverTimestamp(),
   };
+  if (typeof parsed.isWeighed === 'boolean') {
+    patch.isWeighed = parsed.isWeighed;
+  }
   if (rawInput.lastPurchasedAt) patch.lastPurchasedAt = rawInput.lastPurchasedAt;
 
   try {
@@ -672,6 +1141,8 @@ export async function updateCatalogProduct(
       name: parsed.name,
       normalizedName,
       sector: parsed.sector,
+      barcode: parsed.barcode,
+      isWeighed: parsed.isWeighed,
       lastPrice: parsed.lastPrice,
       prevPrice: parsed.prevPrice,
       defaultUnit: parsed.defaultUnit,
@@ -686,6 +1157,85 @@ export async function deleteCatalogProduct(uid: string, productId: string): Prom
   const path = `users/${uid}/catalog/${productId}`;
   try {
     await deleteDoc(doc(catalogColRef(uid), productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createShoppingList(
+  uid: string,
+  rawInput: { name: string; limitAmount?: number; items: ShoppingListItem[] }
+): Promise<ShoppingListRecord> {
+  const parsed = shoppingListInputSchema.parse({
+    name: rawInput.name,
+    limitAmount: rawInput.limitAmount,
+  });
+  const id = makeSafeId('lst');
+  const path = `users/${uid}/shoppingLists/${id}`;
+  const cleanItems = sanitizeShoppingListItems(rawInput.items);
+  const docData: Record<string, unknown> = {
+    ownerId: uid,
+    name: parsed.name,
+    items: cleanItems,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof parsed.limitAmount === 'number') {
+    docData.limitAmount = roundMoney(parsed.limitAmount);
+  }
+
+  try {
+    await setDoc(doc(shoppingListsColRef(uid), id), docData);
+    return {
+      id,
+      ownerId: uid,
+      name: parsed.name,
+      limitAmount: typeof parsed.limitAmount === 'number' ? roundMoney(parsed.limitAmount) : undefined,
+      items: rawInput.items.slice(0, 150),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateShoppingList(
+  uid: string,
+  listId: string,
+  rawInput: { name: string; limitAmount?: number; items: ShoppingListItem[]; lastUsedAt?: string }
+): Promise<ShoppingListRecord> {
+  const parsed = shoppingListInputSchema.parse({
+    name: rawInput.name,
+    limitAmount: rawInput.limitAmount,
+  });
+  const path = `users/${uid}/shoppingLists/${listId}`;
+  const patch: Record<string, unknown> = {
+    name: parsed.name,
+    limitAmount:
+      typeof parsed.limitAmount === 'number' ? roundMoney(parsed.limitAmount) : deleteField(),
+    items: sanitizeShoppingListItems(rawInput.items),
+    updatedAt: serverTimestamp(),
+  };
+  if (rawInput.lastUsedAt) patch.lastUsedAt = rawInput.lastUsedAt;
+
+  try {
+    await updateDoc(doc(shoppingListsColRef(uid), listId), patch);
+    return {
+      id: listId,
+      ownerId: uid,
+      name: parsed.name,
+      limitAmount: typeof parsed.limitAmount === 'number' ? roundMoney(parsed.limitAmount) : undefined,
+      items: rawInput.items.slice(0, 150),
+      lastUsedAt: rawInput.lastUsedAt,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteShoppingList(uid: string, listId: string): Promise<void> {
+  const path = `users/${uid}/shoppingLists/${listId}`;
+  try {
+    await deleteDoc(doc(shoppingListsColRef(uid), listId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -780,11 +1330,15 @@ export async function checkoutCartAtomic(
   limitAmount: number,
   cartExists: boolean,
   catalog: CatalogProductRecord[],
-  paymentMethod: PaymentMethod
+  paymentMethod: PaymentMethod,
+  sourceList?: { id: string; name: string } | null,
+  creditCard?: { id: string; invoiceMonth: string } | null
 ): Promise<{
   transaction: TransactionRecord;
   purchase: PurchaseRecord;
+  priceEntries: PriceHistoryEntry[];
   catalogUpdates: CatalogProductRecord[];
+  usedDate?: string;
 }> {
   const today = getTodayDateStr();
   const monthKey = today.slice(0, 7);
@@ -797,26 +1351,38 @@ export async function checkoutCartAtomic(
   const purchaseId = makeSafeId('pur');
   const txId = makeSafeId('tx');
   const cleanLimit = roundMoney(Math.max(10, Math.min(limitAmount, 1_000_000)));
+  const cleanSourceName = sourceList?.name.trim().slice(0, 80) || undefined;
+  const hasCard = paymentMethod === 'Cartão de Crédito' && Boolean(creditCard?.id);
+  const cardId = hasCard ? creditCard!.id : undefined;
+  const invMonth = hasCard ? creditCard!.invoiceMonth : undefined;
+  const txStatus: TxStatus = hasCard ? 'Pendente' : 'Pago';
 
-  const description =
-    cartItems.length === 1
+  const description = cleanSourceName
+    ? `Supermercado · ${cleanSourceName} (${cartItems.length})`
+    : cartItems.length === 1
       ? `Compra Supermercado (${cartItems[0].name})`
       : `Compra Supermercado (${cartItems.length} itens)`;
 
   const batch = writeBatch(db);
 
-  batch.set(doc(purchasesColRef(uid), purchaseId), {
+  const purchaseDoc: Record<string, unknown> = {
     ownerId: uid,
     date: today,
     monthKey,
     totalAmount,
     wholesaleSavings,
     itemCount: cartItems.length,
+    paymentMethod,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (cleanSourceName) purchaseDoc.sourceListName = cleanSourceName;
+  if (cardId) purchaseDoc.creditCardId = cardId;
+  if (invMonth) purchaseDoc.invoiceMonth = invMonth;
 
-  batch.set(doc(txColRef(uid), txId), {
+  batch.set(doc(purchasesColRef(uid), purchaseId), purchaseDoc);
+
+  const txDoc: Record<string, unknown> = {
     ownerId: uid,
     type: 'Despesa',
     description: description.slice(0, 120),
@@ -825,25 +1391,85 @@ export async function checkoutCartAtomic(
     monthKey,
     category: 'Supermercado',
     method: paymentMethod,
-    status: 'Pago',
+    status: txStatus,
     sourcePurchaseId: purchaseId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (cardId) txDoc.creditCardId = cardId;
+  if (invMonth) txDoc.invoiceMonth = invMonth;
 
-  // Deduplicate catalog price updates per productId (last price in cart wins)
+  batch.set(doc(txColRef(uid), txId), txDoc);
+
+  // Lookup helpers for matching products & recording immutable priceHistory entries
   const catalogByNorm = new Map<string, CatalogProductRecord>();
+  const catalogByBarcode = new Map<string, CatalogProductRecord>();
   for (const prod of catalog) {
     catalogByNorm.set(prod.normalizedName, prod);
+    if (prod.barcode) catalogByBarcode.set(prod.barcode, prod);
   }
+
   const latestByProductId = new Map<string, { prod: CatalogProductRecord; price: number }>();
+  const priceEntries: PriceHistoryEntry[] = [];
+
   for (const item of cartItems) {
     const matched =
       (item.productId && catalog.find((c) => c.id === item.productId)) ||
+      (item.barcode ? catalogByBarcode.get(item.barcode) : undefined) ||
       catalogByNorm.get(normalizeText(item.name));
+
     if (matched) {
       latestByProductId.set(matched.id, { prod: matched, price: roundMoney(item.price) });
     }
+
+    const entryId = makeSafeId('ph');
+    const unitPrice = roundMoney(Math.max(0, item.price));
+    const basePrice = roundMoney(Math.max(0, item.basePrice ?? item.price));
+    const qty = Math.max(0.01, Math.round(item.qty * 1000) / 1000);
+    const subtotal = roundMoney(unitPrice * qty);
+    const saved = roundMoney(Math.max(0, item.wholesaleSaved || 0));
+    const barcode =
+      item.barcode && BARCODE_REGEX.test(item.barcode)
+        ? item.barcode
+        : matched?.barcode && BARCODE_REGEX.test(matched.barcode)
+          ? matched.barcode
+          : undefined;
+
+    const entryDoc: Record<string, unknown> = {
+      ownerId: uid,
+      purchaseId,
+      productName: item.name.trim().slice(0, 100),
+      date: today,
+      monthKey,
+      unit: item.unit === 'Kg' ? 'Kg' : 'Unidade',
+      qty,
+      unitPrice,
+      basePrice,
+      subtotal,
+      wholesaleSaved: saved,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (matched?.id) entryDoc.productId = matched.id;
+    if (barcode) entryDoc.barcode = barcode;
+
+    batch.set(doc(priceHistoryColRef(uid), entryId), entryDoc);
+    priceEntries.push({
+      id: entryId,
+      ownerId: uid,
+      purchaseId,
+      productId: matched?.id,
+      productName: item.name.trim().slice(0, 100),
+      barcode,
+      date: today,
+      monthKey,
+      unit: item.unit === 'Kg' ? 'Kg' : 'Unidade',
+      qty,
+      unitPrice,
+      basePrice,
+      subtotal,
+      wholesaleSaved: saved,
+    });
   }
 
   const catalogUpdates: CatalogProductRecord[] = [];
@@ -860,6 +1486,14 @@ export async function checkoutCartAtomic(
       prevPrice,
       lastPrice: price,
       lastPurchasedAt: today,
+    });
+  }
+
+  // Keep the source shopping list untouched as a reusable template; only stamp lastUsedAt.
+  if (sourceList?.id) {
+    batch.update(doc(shoppingListsColRef(uid), sourceList.id), {
+      lastUsedAt: today,
+      updatedAt: serverTimestamp(),
     });
   }
 
@@ -896,8 +1530,10 @@ export async function checkoutCartAtomic(
       monthKey,
       category: 'Supermercado',
       method: paymentMethod,
-      status: 'Pago',
+      status: txStatus,
       sourcePurchaseId: purchaseId,
+      creditCardId: cardId,
+      invoiceMonth: invMonth,
     },
     purchase: {
       id: purchaseId,
@@ -907,7 +1543,13 @@ export async function checkoutCartAtomic(
       totalAmount,
       wholesaleSavings,
       itemCount: cartItems.length,
+      sourceListName: cleanSourceName,
+      paymentMethod,
+      creditCardId: cardId,
+      invoiceMonth: invMonth,
     },
+    priceEntries,
     catalogUpdates,
+    usedDate: sourceList?.id ? today : undefined,
   };
 }

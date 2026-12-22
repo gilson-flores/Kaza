@@ -24,18 +24,18 @@ const splineSansMono = Spline_Sans_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Kaza & Atacarejo — Finanças Pessoais e Atacarejo Inteligente',
+  title: 'Kaza — Finanças Pessoais',
   description:
     'Gestão de finanças pessoais e domésticas com gráficos detalhados, recorrências mensais, parcelamentos, calculadora de atacarejo em tempo real e catálogo canônico sem marcas.',
   openGraph: {
-    title: 'Kaza & Atacarejo — Finanças Pessoais e Atacarejo Inteligente',
+    title: 'Kaza — Finanças Pessoais',
     description:
       'Gestão de finanças pessoais e domésticas com gráficos detalhados, recorrências mensais, parcelamentos, calculadora de atacarejo em tempo real e catálogo canônico sem marcas.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Kaza & Atacarejo — Finanças Pessoais e Atacarejo Inteligente',
+    title: 'Kaza — Finanças Pessoais',
     description:
       'Gestão de finanças pessoais e domésticas com gráficos detalhados, recorrências mensais, parcelamentos, calculadora de atacarejo em tempo real e catálogo canônico sem marcas.',
   },

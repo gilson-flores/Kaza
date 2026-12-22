@@ -44,7 +44,7 @@ export function AuthGate() {
               <Wallet className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <span className="font-headline text-lg font-bold text-dark-on-surface tracking-tight">
-              Kaza &amp; Atacarejo
+              Kaza
             </span>
           </div>
 

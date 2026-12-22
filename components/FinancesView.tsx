@@ -10,6 +10,8 @@ import {
   Pencil,
   Trash2,
   X,
+  CreditCard,
+  Settings2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -19,21 +21,33 @@ import {
   formatMonthLabel,
   shiftMonthKey,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type SeriesOverrideRecord,
+  type TagRecord,
   type TransactionRecord,
 } from '@/lib/domain';
-import { computeMonthTotals, resolveMonthEntries, type ResolvedEntry } from '@/lib/projection';
+import {
+  computeCardInvoices,
+  computeMonthTotals,
+  resolveMonthEntries,
+  type CreditCardInvoiceSummary,
+  type ResolvedEntry,
+} from '@/lib/projection';
 
 interface FinancesViewProps {
   selectedMonth: string;
   onChangeMonth: (mk: string) => void;
+  creditCards: CreditCardRecord[];
+  tags: TagRecord[];
   transactions: TransactionRecord[];
   series: FinancialSeriesRecord[];
   overrides: SeriesOverrideRecord[];
   onNewTransaction: () => void;
   onEditEntry: (entry: ResolvedEntry) => void;
   onTogglePaid: (entry: ResolvedEntry) => Promise<void>;
+  onPayInvoice: (invoice: CreditCardInvoiceSummary) => Promise<void>;
+  onGoToCardSettings: () => void;
   onDeleteSingle: (id: string) => Promise<void>;
   onDeleteSeriesOccurrence: (
     entry: ResolvedEntry,
@@ -44,26 +58,41 @@ interface FinancesViewProps {
 export function FinancesView({
   selectedMonth,
   onChangeMonth,
+  creditCards,
+  tags,
   transactions,
   series,
   overrides,
   onNewTransaction,
   onEditEntry,
   onTogglePaid,
+  onPayInvoice,
+  onGoToCardSettings,
   onDeleteSingle,
   onDeleteSeriesOccurrence,
 }: FinancesViewProps) {
   const [typeFilter, setTypeFilter] = useState<'Todas' | 'Receita' | 'Despesa'>('Todas');
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | Category>('Todas');
   const [statusFilter, setStatusFilter] = useState<'Todos' | 'Pago' | 'Pendente'>('Todos');
+  const [cardFilter, setCardFilter] = useState<string>('Todos');
+  const [tagFilter, setTagFilter] = useState<string>('Todas');
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ResolvedEntry | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [payingCardId, setPayingCardId] = useState<string | null>(null);
 
   const monthEntries = useMemo(
     () => resolveMonthEntries(selectedMonth, transactions, series, overrides),
     [selectedMonth, transactions, series, overrides]
   );
+
+  const cardInvoices = useMemo(
+    () => computeCardInvoices(selectedMonth, creditCards, monthEntries),
+    [selectedMonth, creditCards, monthEntries]
+  );
+
+  const cardMap = useMemo(() => new Map(creditCards.map((c) => [c.id, c])), [creditCards]);
+  const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -71,14 +100,25 @@ export function FinancesView({
       if (typeFilter !== 'Todas' && entry.type !== typeFilter) return false;
       if (categoryFilter !== 'Todas' && entry.category !== categoryFilter) return false;
       if (statusFilter !== 'Todos' && entry.status !== statusFilter) return false;
+      if (cardFilter !== 'Todos' && entry.creditCardId !== cardFilter) return false;
+      if (tagFilter !== 'Todas' && !(entry.tagIds ?? []).includes(tagFilter)) return false;
       if (q && !entry.description.toLowerCase().includes(q) && !entry.category.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [monthEntries, typeFilter, categoryFilter, statusFilter, searchQuery]);
+  }, [monthEntries, typeFilter, categoryFilter, statusFilter, cardFilter, tagFilter, searchQuery]);
 
   const summary = useMemo(() => computeMonthTotals(filtered), [filtered]);
+
+  const handlePayInvoiceClick = async (inv: CreditCardInvoiceSummary) => {
+    setPayingCardId(inv.card.id);
+    try {
+      await onPayInvoice(inv);
+    } finally {
+      setPayingCardId(null);
+    }
+  };
 
   const handleToggle = async (entry: ResolvedEntry) => {
     setBusyId(entry.id);
@@ -171,12 +211,131 @@ export function FinancesView({
           </div>
         </header>
 
+        {/* Faturas dos Cartões de Crédito */}
+        {creditCards.length > 0 && (
+          <section aria-label="Faturas dos cartões de crédito" className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-emerald-accent" strokeWidth={1.75} />
+                <h2 className="font-headline text-sm font-bold text-dark-on-surface">
+                  Faturas de {formatMonthLabel(selectedMonth)}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToCardSettings}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-dark-primary hover:underline whitespace-nowrap"
+              >
+                <Settings2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Gerenciar cartões</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {cardInvoices.map((inv) => {
+                const isSelected = cardFilter === inv.card.id;
+                const pctClamped = Math.min(100, inv.limitPct);
+                return (
+                  <article
+                    key={inv.card.id}
+                    className={`p-4 rounded-2xl bg-dark-surface-container/75 border transition-colors flex flex-col gap-3 relative overflow-hidden ${
+                      isSelected ? 'border-emerald-accent' : 'border-dark-outline-variant/40'
+                    }`}
+                  >
+                    <div
+                      className="absolute top-0 inset-x-0 h-1"
+                      style={{ backgroundColor: inv.card.color }}
+                    />
+                    <div className="flex items-start justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCardFilter((prev) => (prev === inv.card.id ? 'Todos' : inv.card.id))
+                        }
+                        className="text-left min-w-0 flex-1"
+                      >
+                        <p className="font-headline text-sm font-bold text-dark-on-surface truncate">
+                          {inv.card.name}
+                          {inv.card.lastFour ? (
+                            <span className="ml-1.5 font-mono text-[11px] font-normal text-dark-on-surface-variant">
+                              ••{inv.card.lastFour}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
+                          Fecha {formatDayMonthBR(inv.closingDate)} · Vence{' '}
+                          {formatDayMonthBR(inv.dueDate)}
+                        </p>
+                      </button>
+                      <span
+                        className={`text-[11px] font-semibold whitespace-nowrap ${
+                          inv.status === 'paid'
+                            ? 'text-dark-primary'
+                            : inv.status === 'empty'
+                              ? 'text-dark-outline'
+                              : 'text-dark-warning'
+                        }`}
+                      >
+                        {inv.status === 'paid'
+                          ? 'Paga'
+                          : inv.status === 'partial'
+                            ? 'Parcial'
+                            : inv.status === 'open'
+                              ? 'Aberta'
+                              : 'Zerada'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-end justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-base font-bold text-dark-on-surface tabular-nums">
+                          {formatBRL(inv.totalAmount)}
+                        </p>
+                        <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
+                          {inv.entryCount} {inv.entryCount === 1 ? 'compra' : 'compras'}
+                          {inv.card.creditLimit > 0 ? ` · ${inv.limitPct}% do limite` : ''}
+                        </p>
+                      </div>
+                      {inv.pendingAmount > 0 && (
+                        <button
+                          type="button"
+                          disabled={payingCardId === inv.card.id}
+                          onClick={() => void handlePayInvoiceClick(inv)}
+                          className="min-h-[34px] px-3 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/35 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {payingCardId === inv.card.id ? 'Pagando...' : 'Pagar fatura'}
+                        </button>
+                      )}
+                    </div>
+
+                    {inv.card.creditLimit > 0 && (
+                      <div className="w-full h-1.5 rounded-full bg-dark-surface-container-lowest overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-200"
+                          style={{
+                            width: `${pctClamped}%`,
+                            backgroundColor:
+                              inv.limitPct >= 95
+                                ? '#EF4444'
+                                : inv.limitPct >= 80
+                                  ? '#F59E0B'
+                                  : inv.card.color,
+                          }}
+                        />
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Filter bar */}
         <section
-          aria-label="Filtros de categoria, status e busca"
+          aria-label="Filtros de categoria, status, tags e busca"
           className="grid grid-cols-1 sm:grid-cols-12 gap-3"
         >
-          <div className="sm:col-span-5 relative flex items-center">
+          <div className="sm:col-span-4 relative flex items-center">
             <Search
               className="w-4 h-4 text-dark-outline absolute left-3 pointer-events-none"
               strokeWidth={1.75}
@@ -193,7 +352,7 @@ export function FinancesView({
             aria-label="Filtrar por categoria"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as 'Todas' | Category)}
-            className="sm:col-span-4 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
+            className="sm:col-span-3 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
           >
             <option value="Todas">Todas as categorias</option>
             {CATEGORIES.map((c) => (
@@ -203,16 +362,45 @@ export function FinancesView({
             ))}
           </select>
           <select
+            aria-label="Filtrar por tag"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="sm:col-span-3 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
+          >
+            <option value="Todas">Todas as tags</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label="Filtrar por status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'Todos' | 'Pago' | 'Pendente')}
-            className="sm:col-span-3 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
+            className="sm:col-span-2 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
           >
-            <option value="Todos">Todos os status</option>
+            <option value="Todos">Todos status</option>
             <option value="Pago">Pago</option>
             <option value="Pendente">Pendente</option>
           </select>
         </section>
+
+        {cardFilter !== 'Todos' && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-dark-surface-container/60 border border-emerald-accent/30 text-xs">
+            <span className="text-dark-on-surface">
+              Filtrando compras do cartão:{' '}
+              <strong>{cardMap.get(cardFilter)?.name ?? 'Cartão'}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setCardFilter('Todos')}
+              className="text-dark-primary font-semibold hover:underline"
+            >
+              Limpar filtro
+            </button>
+          </div>
+        )}
 
         {/* Filtered Totals Strip */}
         <section className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-dark-surface-container/60 border border-dark-outline-variant/30 text-xs">
@@ -271,9 +459,15 @@ export function FinancesView({
                 const isInc = entry.type === 'Receita';
                 const isPaid = entry.status === 'Pago';
                 const meta: string[] = [entry.category, formatDayMonthBR(entry.date), entry.method];
+                const entryCard = entry.creditCardId ? cardMap.get(entry.creditCardId) : undefined;
+                if (entryCard) meta.push(entryCard.name);
+                else if (entry.creditCardId) meta.push('Cartão removido');
                 if (entry.origin === 'fixed') meta.push('Fixa');
                 if (entry.installmentLabel) meta.push(`Parcela ${entry.installmentLabel}`);
                 if (entry.hasOverride) meta.push('Ajustado no mês');
+                const entryTags = (entry.tagIds ?? [])
+                  .map((tid) => tagMap.get(tid))
+                  .filter((t): t is TagRecord => Boolean(t));
 
                 return (
                   <article
@@ -296,6 +490,22 @@ export function FinancesView({
                       <p className="text-xs text-dark-on-surface-variant mt-0.5">
                         {meta.join(' · ')}
                       </p>
+                      {entryTags.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1">
+                          {entryTags.map((t) => (
+                            <span
+                              key={t.id}
+                              className="inline-flex items-center gap-1 text-[11px] text-dark-on-surface-variant"
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: t.color }}
+                              />
+                              <span>{t.name}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">

@@ -17,28 +17,122 @@
         },
         "defaultCartLimit": {
           "type": "number",
-          "description": "Teto padrão da calculadora de supermercado (10 a 1000000)."
+          "description": "Teto padrão da calculadora de compras (10 a 1000000)."
         },
         "categoryBudgets": {
           "type": "object",
-          "description": "Mapa opcional de tetos mensais por categoria."
+          "description": "Mapa opcional de tetos mensais por categoria (até 25 categorias)."
+        },
+        "sheetsSpreadsheetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID da planilha mestre do Google Sheets sincronizada para histórico e relatórios."
+        },
+        "sheetsSpreadsheetUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://docs\\.google\\.com/spreadsheets/.*$",
+          "description": "URL direta da planilha mestre no Google Sheets."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Timestamp de criação definido pelo servidor."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Timestamp da última atualização definido pelo servidor."
+          "format": "date-time"
         }
       },
       "required": ["ownerId", "monthlyBudget", "defaultCartLimit", "categoryBudgets", "createdAt", "updatedAt"]
     },
+    "CreditCard": {
+      "title": "CreditCard",
+      "description": "Cartão de crédito do usuário com dia de fechamento, vencimento, limite e cor (nunca armazena número completo ou CVV).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "closingDay": {
+          "type": "number",
+          "description": "Dia de fechamento da fatura (1 a 31)."
+        },
+        "dueDay": {
+          "type": "number",
+          "description": "Dia de vencimento da fatura (1 a 31)."
+        },
+        "creditLimit": {
+          "type": "number",
+          "description": "Limite total do cartão (0 a 10000000)."
+        },
+        "lastFour": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$",
+          "description": "Últimos 4 dígitos opcionais apenas para identificação visual."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["#10B981", "#38BDF8", "#A78BFA", "#F59E0B", "#F43F5E", "#FB923C", "#14B8A6", "#94A3B8"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "closingDay", "dueDay", "creditLimit", "color", "createdAt", "updatedAt"]
+    },
+    "Tag": {
+      "title": "Tag",
+      "description": "Etiqueta personalizada criada em Configurações para classificar lançamentos.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "color": {
+          "type": "string",
+          "enum": ["#10B981", "#38BDF8", "#A78BFA", "#F59E0B", "#F43F5E", "#FB923C", "#14B8A6", "#94A3B8"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "normalizedName", "color", "createdAt", "updatedAt"]
+    },
     "Transaction": {
       "title": "Transaction",
-      "description": "Lançamento financeiro pontual vinculado a um mês calendário real.",
+      "description": "Lançamento financeiro pontual vinculado a um mês calendário real ou fatura de cartão de crédito.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -72,11 +166,27 @@
           "type": "string",
           "enum": [
             "Supermercado",
+            "Alimentação/Restaurantes",
+            "Delivery",
             "Moradia",
+            "Casa e Decoração",
             "Contas Fixas",
+            "Água/Luz/Gás",
+            "Internet/Telefone",
+            "Assinaturas",
             "Transporte",
+            "Combustível",
+            "Apps de Transporte",
+            "Manutenção Veículo",
             "Saúde",
+            "Farmácia",
+            "Educação",
             "Lazer",
+            "Viagens",
+            "Vestuário",
+            "Beleza e Cuidados",
+            "Pets",
+            "Impostos e Taxas",
             "Cartão/Parcelamentos",
             "Salário/Renda",
             "Outros"
@@ -94,6 +204,25 @@
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creditCardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "tagIds": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_\\-]+$"
+          }
         },
         "createdAt": {
           "type": "string",
@@ -136,11 +265,27 @@
           "type": "string",
           "enum": [
             "Supermercado",
+            "Alimentação/Restaurantes",
+            "Delivery",
             "Moradia",
+            "Casa e Decoração",
             "Contas Fixas",
+            "Água/Luz/Gás",
+            "Internet/Telefone",
+            "Assinaturas",
             "Transporte",
+            "Combustível",
+            "Apps de Transporte",
+            "Manutenção Veículo",
             "Saúde",
+            "Farmácia",
+            "Educação",
             "Lazer",
+            "Viagens",
+            "Vestuário",
+            "Beleza e Cuidados",
+            "Pets",
+            "Impostos e Taxas",
             "Cartão/Parcelamentos",
             "Salário/Renda",
             "Outros"
@@ -165,6 +310,20 @@
         },
         "dueDay": {
           "type": "number"
+        },
+        "creditCardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tagIds": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9_\\-]+$"
+          }
         },
         "createdAt": {
           "type": "string",
@@ -225,7 +384,7 @@
     },
     "CatalogProduct": {
       "title": "CatalogProduct",
-      "description": "Produto genérico canônico sem marca com histórico de último preço.",
+      "description": "Produto individual cadastrado pelo usuário com código de barras ou PLU de balança opcional.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -260,6 +419,15 @@
             "Pet"
           ]
         },
+        "barcode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4,20}$"
+        },
+        "isWeighed": {
+          "type": "boolean"
+        },
         "lastPrice": {
           "type": "number"
         },
@@ -288,7 +456,7 @@
     },
     "ShoppingCart": {
       "title": "ShoppingCart",
-      "description": "Carrinho ativo da calculadora de atacarejo com limite de itens.",
+      "description": "Carrinho ativo da aba Compras com limite de itens.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -313,9 +481,46 @@
       },
       "required": ["ownerId", "limitAmount", "items", "createdAt", "updatedAt"]
     },
+    "ShoppingList": {
+      "title": "ShoppingList",
+      "description": "Modelo reutilizável de lista de compras vinculada aos produtos cadastrados.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "limitAmount": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "lastUsedAt": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "items", "createdAt", "updatedAt"]
+    },
     "PurchaseRecord": {
       "title": "PurchaseRecord",
-      "description": "Resumo imutável de uma compra finalizada na calculadora.",
+      "description": "Resumo imutável de uma compra finalizada na aba Compras.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -342,6 +547,25 @@
         "itemCount": {
           "type": "number"
         },
+        "sourceListName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Pix", "Débito", "Dinheiro", "Cartão de Crédito"]
+        },
+        "creditCardId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -352,12 +576,91 @@
         }
       },
       "required": ["ownerId", "date", "monthKey", "totalAmount", "wholesaleSavings", "itemCount", "createdAt", "updatedAt"]
+    },
+    "PriceHistoryEntry": {
+      "title": "PriceHistoryEntry",
+      "description": "Registro imutável de preço, quantidade/peso e economia de cada item comprado.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "purchaseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "barcode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^[0-9]{4,20}$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["Unidade", "Kg"]
+        },
+        "qty": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "basePrice": {
+          "type": "number"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "wholesaleSaved": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "purchaseId", "productName", "date", "monthKey", "unit", "qty", "unitPrice", "basePrice", "subtotal", "wholesaleSaved", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Preferências financeiras privadas do usuário autenticado."
+      "description": "Preferências financeiras privadas e referência opcional da planilha mestre do usuário."
+    },
+    "/users/{userId}/creditCards/{cardId}": {
+      "schema": { "$ref": "#/entities/CreditCard" },
+      "description": "Cartões de crédito cadastrados pelo usuário."
+    },
+    "/users/{userId}/tags/{tagId}": {
+      "schema": { "$ref": "#/entities/Tag" },
+      "description": "Tags personalizadas cadastradas em Configurações."
     },
     "/users/{userId}/transactions/{transactionId}": {
       "schema": { "$ref": "#/entities/Transaction" },
@@ -373,15 +676,23 @@
     },
     "/users/{userId}/catalog/{productId}": {
       "schema": { "$ref": "#/entities/CatalogProduct" },
-      "description": "Catálogo canônico de produtos genéricos sem marca."
+      "description": "Produtos individuais cadastrados pelo usuário com código de barras opcional."
     },
     "/users/{userId}/carts/{cartId}": {
       "schema": { "$ref": "#/entities/ShoppingCart" },
-      "description": "Carrinho ativo da calculadora de compras."
+      "description": "Carrinho ativo da aba Compras."
+    },
+    "/users/{userId}/shoppingLists/{listId}": {
+      "schema": { "$ref": "#/entities/ShoppingList" },
+      "description": "Modelos reutilizáveis de listas de compras."
     },
     "/users/{userId}/purchases/{purchaseId}": {
       "schema": { "$ref": "#/entities/PurchaseRecord" },
       "description": "Histórico imutável de compras concluídas."
+    },
+    "/users/{userId}/priceHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/PriceHistoryEntry" },
+      "description": "Histórico imutável de evolução de preço por item comprado."
     }
   }
 }

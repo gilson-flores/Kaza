@@ -5,15 +5,16 @@ import {
   LayoutGrid,
   DollarSign,
   ShoppingCart,
-  BookOpen,
+  ClipboardList,
   PanelLeft,
   Wallet,
   LogOut,
   RefreshCw,
+  Settings,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 
-export type NavTab = 'overview' | 'finances' | 'calculator' | 'catalog';
+export type NavTab = 'overview' | 'finances' | 'calculator' | 'catalog' | 'settings';
 
 interface AppShellProps {
   activeTab: NavTab;
@@ -26,11 +27,17 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }> }[] = [
-  { id: 'overview', label: 'Visão Geral', icon: LayoutGrid },
-  { id: 'finances', label: 'Finanças', icon: DollarSign },
-  { id: 'calculator', label: 'Calculadora', icon: ShoppingCart },
-  { id: 'catalog', label: 'Catálogo', icon: BookOpen },
+const NAV_ITEMS: {
+  id: NavTab;
+  label: string;
+  mobileLabel: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}[] = [
+  { id: 'overview', label: 'Visão Geral', mobileLabel: 'Início', icon: LayoutGrid },
+  { id: 'finances', label: 'Finanças', mobileLabel: 'Finanças', icon: DollarSign },
+  { id: 'calculator', label: 'Compras', mobileLabel: 'Compras', icon: ShoppingCart },
+  { id: 'catalog', label: 'Listas', mobileLabel: 'Listas', icon: ClipboardList },
+  { id: 'settings', label: 'Configurações', mobileLabel: 'Ajustes', icon: Settings },
 ];
 
 export function AppShell({
@@ -65,7 +72,7 @@ export function AppShell({
             {!collapsed && (
               <div className="min-w-0">
                 <p className="font-headline text-base font-semibold text-dark-on-surface truncate leading-tight">
-                  Kaza &amp; Atacarejo
+                  Kaza
                 </p>
                 <p className="text-xs text-dark-on-surface-variant truncate">Gestão Doméstica</p>
               </div>
@@ -159,7 +166,7 @@ export function AppShell({
             <div className="flex items-center gap-2 min-w-0">
               <Wallet className="w-4 h-4 text-emerald-accent shrink-0" strokeWidth={1.75} />
               <span className="font-headline text-sm font-bold text-dark-on-surface truncate">
-                Kaza &amp; Atacarejo
+                Kaza
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -193,9 +200,9 @@ export function AppShell({
       {/* Mobile Fixed Bottom Navigation (64px) */}
       <nav
         aria-label="Navegação mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-dark-outline-variant/40 grid grid-cols-4 px-2"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-dark-outline-variant/40 grid grid-cols-5 px-1"
       >
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.map(({ id, mobileLabel, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
@@ -215,8 +222,8 @@ export function AppShell({
                   </span>
                 )}
               </span>
-              <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
-                {label}
+              <span className="text-[10px] font-semibold leading-none whitespace-nowrap">
+                {mobileLabel}
               </span>
             </button>
           );

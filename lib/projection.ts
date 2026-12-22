@@ -2,11 +2,13 @@ import {
   buildDateForMonth,
   CATEGORIES,
   CATEGORY_COLORS,
+  computeInvoiceClosingDate,
   diffMonths,
   formatMonthShort,
   roundMoney,
   shiftMonthKey,
   type Category,
+  type CreditCardRecord,
   type FinancialSeriesRecord,
   type PaymentMethod,
   type SeriesOverrideRecord,
@@ -26,6 +28,7 @@ export interface ResolvedEntry {
   description: string;
   amount: number;
   date: string;
+  /** Month key where this entry impacts cashflow/cost (equals invoiceMonth for credit card entries). */
   monthKey: string;
   category: Category;
   method: PaymentMethod;
@@ -34,9 +37,17 @@ export interface ResolvedEntry {
   totalInstallments?: number;
   installmentLabel?: string;
   sourcePurchaseId?: string;
+  creditCardId?: string;
+  invoiceMonth?: string;
+  tagIds?: string[];
   hasOverride?: boolean;
 }
 
+/**
+ * Resolves all transactions, fixed series, and installments impacting `monthKey`.
+ * Credit card transactions use their `invoiceMonth` so the card's invoice sums
+ * into the monthly cost EXACTLY ONCE (zero double-counting).
+ */
 export function resolveMonthEntries(
   monthKey: string,
   transactions: TransactionRecord[],
@@ -53,7 +64,8 @@ export function resolveMonthEntries(
   const entries: ResolvedEntry[] = [];
 
   for (const tx of transactions) {
-    if (tx.monthKey !== monthKey) continue;
+    const effectiveMonth = tx.creditCardId && tx.invoiceMonth ? tx.invoiceMonth : tx.monthKey;
+    if (effectiveMonth !== monthKey) continue;
     entries.push({
       id: tx.id,
       origin: 'single',
@@ -61,11 +73,14 @@ export function resolveMonthEntries(
       description: tx.description,
       amount: roundMoney(tx.amount),
       date: tx.date,
-      monthKey: tx.monthKey,
+      monthKey: effectiveMonth,
       category: tx.category,
       method: tx.method,
       status: tx.status,
       sourcePurchaseId: tx.sourcePurchaseId,
+      creditCardId: tx.creditCardId,
+      invoiceMonth: tx.invoiceMonth,
+      tagIds: tx.tagIds,
     });
   }
 
@@ -107,6 +122,9 @@ export function resolveMonthEntries(
       totalInstallments,
       installmentLabel:
         installmentIndex && totalInstallments ? `${installmentIndex}/${totalInstallments}` : undefined,
+      creditCardId: s.creditCardId,
+      invoiceMonth: s.creditCardId ? monthKey : undefined,
+      tagIds: s.tagIds,
       hasOverride: Boolean(ov),
     });
   }
@@ -119,12 +137,72 @@ export function resolveMonthEntries(
   return entries;
 }
 
+export interface CreditCardInvoiceSummary {
+  card: CreditCardRecord;
+  invoiceMonth: string;
+  closingDate: string;
+  dueDate: string;
+  totalAmount: number;
+  pendingAmount: number;
+  paidAmount: number;
+  entryCount: number;
+  limitPct: number;
+  status: 'empty' | 'paid' | 'partial' | 'open';
+  entries: ResolvedEntry[];
+}
+
+export function computeCardInvoices(
+  monthKey: string,
+  cards: CreditCardRecord[],
+  monthEntries: ResolvedEntry[]
+): CreditCardInvoiceSummary[] {
+  return cards.map((card) => {
+    const entries = monthEntries.filter(
+      (e) => e.type === 'Despesa' && e.creditCardId === card.id
+    );
+    let totalAmount = 0;
+    let pendingAmount = 0;
+    let paidAmount = 0;
+    for (const e of entries) {
+      totalAmount += e.amount;
+      if (e.status === 'Pago') paidAmount += e.amount;
+      else pendingAmount += e.amount;
+    }
+    const rTotal = roundMoney(totalAmount);
+    const rPending = roundMoney(pendingAmount);
+    const rPaid = roundMoney(paidAmount);
+    const limitPct = card.creditLimit > 0 ? Math.round((rTotal / card.creditLimit) * 100) : 0;
+
+    let status: CreditCardInvoiceSummary['status'] = 'empty';
+    if (entries.length > 0) {
+      if (rPending === 0) status = 'paid';
+      else if (rPaid > 0) status = 'partial';
+      else status = 'open';
+    }
+
+    return {
+      card,
+      invoiceMonth: monthKey,
+      closingDate: computeInvoiceClosingDate(monthKey, card.closingDay, card.dueDay),
+      dueDate: buildDateForMonth(monthKey, card.dueDay),
+      totalAmount: rTotal,
+      pendingAmount: rPending,
+      paidAmount: rPaid,
+      entryCount: entries.length,
+      limitPct,
+      status,
+      entries,
+    };
+  });
+}
+
 export interface MonthTotals {
   income: number;
   expense: number;
   balance: number;
   grocery: number;
   groceryPct: number;
+  creditCardTotal: number;
   incomeCount: number;
   expenseCount: number;
 }
@@ -133,6 +211,7 @@ export function computeMonthTotals(entries: ResolvedEntry[]): MonthTotals {
   let income = 0;
   let expense = 0;
   let grocery = 0;
+  let creditCardTotal = 0;
   let incomeCount = 0;
   let expenseCount = 0;
 
@@ -145,6 +224,9 @@ export function computeMonthTotals(entries: ResolvedEntry[]): MonthTotals {
       expenseCount += 1;
       if (e.category === 'Supermercado') {
         grocery += e.amount;
+      }
+      if (e.creditCardId) {
+        creditCardTotal += e.amount;
       }
     }
   }
@@ -159,6 +241,7 @@ export function computeMonthTotals(entries: ResolvedEntry[]): MonthTotals {
     balance: roundMoney(rIncome - rExpense),
     grocery: rGrocery,
     groceryPct: rExpense > 0 ? Math.round((rGrocery / rExpense) * 100) : 0,
+    creditCardTotal: roundMoney(creditCardTotal),
     incomeCount,
     expenseCount,
   };
