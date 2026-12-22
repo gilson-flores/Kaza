@@ -78,7 +78,9 @@ export function FinancesView({
 }: FinancesViewProps) {
   const [typeFilter, setTypeFilter] = useState<'Todas' | 'Receita' | 'Despesa'>('Todas');
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | Category>('Todas');
-  const [statusFilter, setStatusFilter] = useState<'Todos' | 'Pago' | 'Pendente'>('Todos');
+  const [statusFilter, setStatusFilter] = useState<
+    'Todos' | 'Pago' | 'Pendente' | 'Parcelamentos' | 'Fixo'
+  >('Todos');
   const [localInvoiceCardId, setLocalInvoiceCardId] = useState<string | null>(null);
   const [tagFilter, setTagFilter] = useState<string>('Todas');
   const [searchQuery, setSearchQuery] = useState('');
@@ -140,7 +142,13 @@ export function FinancesView({
         return false;
       }
       if (categoryFilter !== 'Todas' && entry.category !== categoryFilter) return false;
-      if (statusFilter !== 'Todos' && entry.status !== statusFilter) return false;
+      if (statusFilter === 'Pago' || statusFilter === 'Pendente') {
+        if (entry.status !== statusFilter) return false;
+      } else if (statusFilter === 'Parcelamentos') {
+        if (entry.origin !== 'installment') return false;
+      } else if (statusFilter === 'Fixo') {
+        if (entry.origin !== 'fixed') return false;
+      }
       if (tagFilter !== 'Todas' && !(entry.tagIds ?? []).includes(tagFilter)) return false;
       if (
         q &&
@@ -496,14 +504,20 @@ export function FinancesView({
             ))}
           </select>
           <select
-            aria-label="Filtrar por status"
+            aria-label="Filtrar por status ou recorrência"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'Todos' | 'Pago' | 'Pendente')}
+            onChange={(e) =>
+              setStatusFilter(
+                e.target.value as 'Todos' | 'Pago' | 'Pendente' | 'Parcelamentos' | 'Fixo'
+              )
+            }
             className="sm:col-span-2 min-h-[42px] px-3 py-2 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface text-sm focus:outline-none focus:border-emerald-accent"
           >
             <option value="Todos">Todos status</option>
             <option value="Pago">Pago</option>
             <option value="Pendente">Pendente</option>
+            <option value="Parcelamentos">Parcelamentos</option>
+            <option value="Fixo">Fixo</option>
           </select>
         </section>
 
