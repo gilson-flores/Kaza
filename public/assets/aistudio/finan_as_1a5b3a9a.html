@@ -1,0 +1,460 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finanças — Casa &amp; Atacarejo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'emerald-accent': '#10B981',
+        'amber-alert': '#F59E0B',
+        'coral-expense': '#EF4444',
+        'dark-primary': '#4EDEA3',
+        'dark-on-primary': '#003824',
+        'dark-primary-container': '#10B981',
+        'dark-on-primary-container': '#00422B',
+        'dark-secondary': '#9ED2B5',
+        'dark-on-secondary': '#013824',
+        'dark-secondary-container': '#21523C',
+        'dark-on-secondary-container': '#91C4A8',
+        'dark-tertiary': '#FFB3AF',
+        'dark-on-tertiary': '#650911',
+        'dark-tertiary-container': '#FC7C78',
+        'dark-on-tertiary-container': '#711419',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-background': '#0B1326',
+        'dark-on-background': '#DAE2FD',
+        'dark-surface': '#0B1326',
+        'dark-surface-dim': '#0B1326',
+        'dark-surface-bright': '#31394D',
+        'dark-surface-container-lowest': '#060E20',
+        'dark-surface-container-low': '#131B2E',
+        'dark-surface-container': '#171F33',
+        'dark-surface-container-high': '#222A3D',
+        'dark-surface-container-highest': '#2D3449',
+        'dark-on-surface': '#DAE2FD',
+        'dark-surface-variant': '#3C4A42',
+        'dark-on-surface-variant': '#BBCABF',
+        'dark-outline': '#86948A',
+        'dark-outline-variant': '#3C4A42',
+        'dark-inverse-surface': '#DAE2FD',
+        'dark-inverse-on-surface': '#283044',
+        'dark-inverse-primary': '#006C49',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-emerald-accent/30">
+  <div class="min-h-[884px] flex flex-col lg:flex-row bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Desktop Collapsible Sidebar -->
+    <aside id="desktop-sidebar" class="hidden lg:flex lg:flex-col w-60 shrink-0 min-h-[884px] bg-dark-surface-container-low/80 backdrop-blur-xl border-r border-dark-outline-variant/40 p-gutter-lg gap-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="w-9 h-9 rounded-md bg-emerald-accent/15 border border-emerald-accent/30 flex items-center justify-center text-emerald-accent shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
+          </div>
+          <div class="sidebar-label min-w-0">
+            <p class="font-headline text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Casa &amp; Atacarejo</p>
+            <p class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Gestão Doméstica</p>
+          </div>
+        </div>
+        <button id="sidebar-toggle" type="button" aria-label="Recolher menu lateral" class="w-8 h-8 rounded-md flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+        </button>
+      </div>
+
+      <nav aria-label="Navegação principal" class="flex flex-col gap-gutter-xs flex-1">
+        <a href="../visao-geral/VisaoGeral.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Visão Geral</span>
+        </a>
+        <a href="../financas/Financas.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md bg-dark-secondary-container/70 border border-emerald-accent/30 text-dark-primary font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Finanças</span>
+        </a>
+        <a href="../calculadora/Calculadora.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Calculadora</span>
+        </a>
+        <a href="../catalogo/Catalogo.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Catálogo</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 px-page-margin lg:px-gutter-xl py-gutter-lg pb-36 lg:pb-24">
+      <div class="max-w-6xl mx-auto flex flex-col gap-gutter-lg">
+
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-headline-lg text-dark-on-surface" data-design-text-token="headline-lg">Finanças</h1>
+            <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Receitas, despesas fixas e parcelamentos</p>
+          </div>
+          <!-- Segmented Switcher -->
+          <div class="inline-grid grid-cols-3 p-gutter-xs rounded-full bg-dark-surface-container/80 border border-dark-outline-variant/40" role="tablist" aria-label="Filtrar por tipo">
+            <button type="button" data-type-filter="Todas" class="type-tab px-gutter-md py-gutter-xs rounded-full bg-dark-secondary-container text-dark-primary font-label text-label-sm transition-colors">Todas</button>
+            <button type="button" data-type-filter="Receita" class="type-tab px-gutter-md py-gutter-xs rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors">Receitas</button>
+            <button type="button" data-type-filter="Despesa" class="type-tab px-gutter-md py-gutter-xs rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors">Despesas</button>
+          </div>
+        </header>
+
+        <!-- Secondary Filters -->
+        <section aria-label="Filtros de categoria e status" class="grid grid-cols-2 sm:flex sm:items-center gap-gutter-md">
+          <select id="filter-category" aria-label="Filtrar por categoria" class="w-full sm:w-52 px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface font-body text-body-sm focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+            <option value="Todas">Todas as categorias</option>
+            <option value="Supermercado">Supermercado</option>
+            <option value="Moradia">Moradia</option>
+            <option value="Contas Fixas">Contas Fixas</option>
+            <option value="Transporte">Transporte</option>
+            <option value="Saúde">Saúde</option>
+            <option value="Lazer">Lazer</option>
+            <option value="Cartão/Parcelamentos">Cartão/Parcelamentos</option>
+            <option value="Salário/Renda">Salário/Renda</option>
+            <option value="Outros">Outros</option>
+          </select>
+
+          <select id="filter-status" aria-label="Filtrar por status" class="w-full sm:w-44 px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface font-body text-body-sm focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+            <option value="Todos">Todos os status</option>
+            <option value="Pago">Pago</option>
+            <option value="Pendente">Pendente</option>
+          </select>
+        </section>
+
+        <!-- Transaction List -->
+        <section aria-label="Lista de lançamentos" class="flex flex-col gap-gutter-sm" id="transactions-list"></section>
+
+      </div>
+    </main>
+
+    <!-- Floating Action Button -->
+    <button id="open-modal-btn" type="button" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="fixed bottom-20 right-4 lg:bottom-8 lg:right-8 z-30 inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-emerald-accent text-dark-on-primary font-label text-label-lg hover:bg-dark-primary active:scale-95 transition-colors duration-state-change">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+      <span data-design-text-token="label-lg">Novo Lançamento</span>
+    </button>
+
+    <!-- Modal / Drawer for New or Edit Transaction -->
+    <div id="tx-modal" hidden class="fixed inset-0 z-50 bg-dark-scrim/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-gutter-lg">
+      <div class="w-full sm:max-w-lg rounded-t-xl sm:rounded-xl bg-dark-surface-container-high border border-dark-outline-variant/50 p-gutter-xl flex flex-col gap-gutter-lg max-h-[795px] overflow-y-auto" data-stitch-vh="max-h-[795px]===max-h-[90vh]">
+        <div class="flex items-center justify-between">
+          <h2 id="modal-title" class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Novo Lançamento</h2>
+          <button id="close-modal-btn" type="button" aria-label="Fechar" class="w-8 h-8 rounded-full flex items-center justify-center text-dark-on-surface-variant hover:bg-dark-surface-bright">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          </button>
+        </div>
+
+        <form id="tx-form" class="flex flex-col gap-gutter-md">
+          <input type="hidden" id="tx-id">
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <button type="button" data-form-type="Despesa" class="form-type-btn py-gutter-sm rounded-md bg-dark-error-container/70 border border-coral-expense/50 text-dark-on-error-container font-label text-label-lg">Despesa</button>
+            <button type="button" data-form-type="Receita" class="form-type-btn py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/40 text-dark-on-surface-variant font-label text-label-lg">Receita</button>
+          </div>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant">Descrição</span>
+            <input id="tx-desc" type="text" required placeholder="Ex.: Conta de Água, Compra Atacarejo" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+          </label>
+
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant">Valor (R$)</span>
+              <input id="tx-amount" type="number" step="0.01" min="0.01" required placeholder="0,00" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md tabular-nums focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant">Data</span>
+              <input id="tx-date" type="text" required placeholder="21/12" value="21/12" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md tabular-nums focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant">Categoria</span>
+              <select id="tx-category" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md">
+                <option value="Supermercado">Supermercado</option>
+                <option value="Moradia">Moradia</option>
+                <option value="Contas Fixas">Contas Fixas</option>
+                <option value="Transporte">Transporte</option>
+                <option value="Saúde">Saúde</option>
+                <option value="Lazer">Lazer</option>
+                <option value="Cartão/Parcelamentos">Cartão/Parcelamentos</option>
+                <option value="Salário/Renda">Salário/Renda</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant">Forma de Pagamento</span>
+              <select id="tx-method" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md">
+                <option value="Pix">Pix</option>
+                <option value="Débito">Débito</option>
+                <option value="Dinheiro">Dinheiro</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-gutter-md items-center pt-gutter-xs">
+            <label class="flex items-center gap-gutter-sm cursor-pointer">
+              <input id="tx-fixed" type="checkbox" class="rounded-sm bg-dark-surface-container-lowest border-dark-outline-variant text-emerald-accent focus:ring-emerald-accent">
+              <span class="font-body text-body-sm text-dark-on-surface">Despesa Fixa</span>
+            </label>
+            <label class="flex items-center gap-gutter-sm">
+              <span class="font-body text-body-sm text-dark-on-surface-variant">Parcela:</span>
+              <input id="tx-installment" type="text" placeholder="Ex.: 1/6" class="w-24 px-gutter-sm py-gutter-xs rounded-sm bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-mono text-mono-sm">
+            </label>
+          </div>
+
+          <label class="flex items-center justify-between p-gutter-md rounded-md bg-dark-surface-container-lowest/70 border border-dark-outline-variant/30 cursor-pointer">
+            <span class="font-label text-label-sm text-dark-on-surface">Marcar como Pago</span>
+            <input id="tx-paid" type="checkbox" checked class="rounded-sm bg-dark-surface-container-lowest border-dark-outline-variant text-emerald-accent focus:ring-emerald-accent">
+          </label>
+
+          <button type="submit" class="w-full py-gutter-md rounded-full bg-emerald-accent text-dark-on-primary font-label text-label-lg hover:bg-dark-primary transition-colors">
+            Salvar Lançamento
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Mobile Fixed Bottom Navigation -->
+    <nav aria-label="Navegação mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-dark-outline-variant/40 grid grid-cols-4 px-gutter-sm py-gutter-sm">
+      <a href="../visao-geral/VisaoGeral.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+        <span class="font-label text-label-sm">Visão Geral</span>
+      </a>
+      <a href="../financas/Financas.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-emerald-accent">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        <span class="font-label text-label-sm">Finanças</span>
+      </a>
+      <a href="../calculadora/Calculadora.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+        <span class="font-label text-label-sm">Calculadora</span>
+      </a>
+      <a href="../catalogo/Catalogo.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+        <span class="font-label text-label-sm">Catálogo</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById('desktop-sidebar');
+      document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+        const collapsed = sidebar.classList.toggle('w-20');
+        sidebar.classList.toggle('w-60', !collapsed);
+        sidebar.querySelectorAll('.sidebar-label').forEach((el) => el.classList.toggle('hidden', collapsed));
+      });
+
+      const defaultTx = [
+        { id: 1, type: 'Despesa', desc: 'Atacadão Compra Mensal', amount: 684.20, date: '19/12', category: 'Supermercado', method: 'Débito', fixed: false, installment: '', status: 'Pago' },
+        { id: 2, type: 'Receita', desc: 'Salário Mensal', amount: 6800.00, date: '15/12', category: 'Salário/Renda', method: 'Pix', fixed: true, installment: '', status: 'Pago' },
+        { id: 3, type: 'Despesa', desc: 'Assaí Reposição', amount: 412.20, date: '12/12', category: 'Supermercado', method: 'Pix', fixed: false, installment: '', status: 'Pago' },
+        { id: 4, type: 'Despesa', desc: 'Energia Elétrica', amount: 248.90, date: '24/12', category: 'Contas Fixas', method: 'Pix', fixed: true, installment: '', status: 'Pendente' },
+        { id: 5, type: 'Despesa', desc: 'Geladeira Parcela', amount: 340.00, date: '10/12', category: 'Cartão/Parcelamentos', method: 'Cartão de Crédito', fixed: false, installment: '2/6', status: 'Pago' },
+        { id: 6, type: 'Receita', desc: 'Projeto Freelance', amount: 1850.00, date: '08/12', category: 'Salário/Renda', method: 'Pix', fixed: false, installment: '', status: 'Pago' },
+        { id: 7, type: 'Despesa', desc: 'Aluguel Apartamento', amount: 1850.00, date: '05/12', category: 'Moradia', method: 'Pix', fixed: true, installment: '', status: 'Pago' }
+      ];
+
+      let transactions = defaultTx;
+      try {
+        const saved = localStorage.getItem('casa_atacarejo_transactions');
+        if (saved) transactions = JSON.parse(saved);
+        else localStorage.setItem('casa_atacarejo_transactions', JSON.stringify(transactions));
+      } catch (e) {}
+
+      const saveTx = () => {
+        try { localStorage.setItem('casa_atacarejo_transactions', JSON.stringify(transactions)); } catch (e) {}
+      };
+
+      let activeType = 'Todas';
+      let formType = 'Despesa';
+      const formatBRL = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+      const render = () => {
+        const cat = document.getElementById('filter-category').value;
+        const st = document.getElementById('filter-status').value;
+        const filtered = transactions.filter((t) =>
+          (activeType === 'Todas' || t.type === activeType) &&
+          (cat === 'Todas' || t.category === cat) &&
+          (st === 'Todos' || t.status === st)
+        );
+        const container = document.getElementById('transactions-list');
+        if (!filtered.length) {
+          container.innerHTML = `<div class="p-gutter-xl rounded-lg bg-dark-surface-container/60 border border-dark-outline-variant/40 text-center">
+            <p class="font-body text-body-md text-dark-on-surface-variant">Nenhum lançamento encontrado para os filtros atuais.</p>
+          </div>`;
+          return;
+        }
+        container.innerHTML = filtered.map((t) => {
+          const isInc = t.type === 'Receita';
+          const isPaid = t.status === 'Pago';
+          const tags = [t.category, t.date, t.method];
+          if (t.fixed) tags.push('Fixa');
+          if (t.installment) tags.push(t.installment);
+          return `<article class="p-gutter-md rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-gutter-sm flex-wrap">
+                <h3 class="font-title text-title-md text-dark-on-surface truncate">${t.desc}</h3>
+                <span class="px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${isPaid ? 'bg-dark-secondary-container/70 text-dark-primary' : 'bg-dark-warning-container/70 text-dark-warning'}">${t.status}</span>
+              </div>
+              <p class="font-body text-body-sm text-dark-on-surface-variant mt-gutter-xs">${tags.join(' · ')}</p>
+            </div>
+            <div class="flex items-center justify-between sm:justify-end gap-gutter-md shrink-0">
+              <span class="font-headline text-title-md ${isInc ? 'text-emerald-accent' : 'text-coral-expense'} tabular-nums">${isInc ? '+' : '-'} ${formatBRL(t.amount)}</span>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" data-action="toggle" data-id="${t.id}" aria-label="Alternar status pago" class="w-8 h-8 rounded-md bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-emerald-accent">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </button>
+                <button type="button" data-action="delete" data-id="${t.id}" aria-label="Excluir lançamento" class="w-8 h-8 rounded-md bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-coral-expense">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+          </article>`;
+        }).join('');
+      };
+
+      document.querySelectorAll('.type-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeType = btn.dataset.typeFilter;
+          document.querySelectorAll('.type-tab').forEach((b) => {
+            const active = b === btn;
+            b.className = 'type-tab px-gutter-md py-gutter-xs rounded-full font-label text-label-sm transition-colors ' + (active ? 'bg-dark-secondary-container text-dark-primary' : 'text-dark-on-surface-variant hover:text-dark-on-surface');
+          });
+          render();
+        });
+      });
+
+      document.getElementById('filter-category').addEventListener('change', render);
+      document.getElementById('filter-status').addEventListener('change', render);
+
+      document.getElementById('transactions-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (btn.dataset.action === 'toggle') {
+          transactions = transactions.map((t) => t.id === id ? { ...t, status: t.status === 'Pago' ? 'Pendente' : 'Pago' } : t);
+        } else if (btn.dataset.action === 'delete') {
+          transactions = transactions.filter((t) => t.id !== id);
+        }
+        saveTx();
+        render();
+      });
+
+      const modal = document.getElementById('tx-modal');
+      const setFormType = (type) => {
+        formType = type;
+        document.querySelectorAll('.form-type-btn').forEach((b) => {
+          const active = b.dataset.formType === type;
+          b.className = 'form-type-btn py-gutter-sm rounded-md font-label text-label-lg border ' + (active
+            ? (type === 'Receita' ? 'bg-dark-secondary-container/70 border-emerald-accent/50 text-dark-primary' : 'bg-dark-error-container/70 border-coral-expense/50 text-dark-on-error-container')
+            : 'bg-dark-surface-container-lowest border-dark-outline-variant/40 text-dark-on-surface-variant');
+        });
+      };
+
+      document.querySelectorAll('.form-type-btn').forEach((b) => b.addEventListener('click', () => setFormType(b.dataset.formType)));
+      document.getElementById('open-modal-btn').addEventListener('click', () => { modal.hidden = false; });
+      document.getElementById('close-modal-btn').addEventListener('click', () => { modal.hidden = true; });
+      document.getElementById('tx-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        transactions.unshift({
+          id: Date.now(),
+          type: formType,
+          desc: document.getElementById('tx-desc').value.trim(),
+          amount: Number(document.getElementById('tx-amount').value),
+          date: document.getElementById('tx-date').value.trim() || '21/12',
+          category: document.getElementById('tx-category').value,
+          method: document.getElementById('tx-method').value,
+          fixed: document.getElementById('tx-fixed').checked,
+          installment: document.getElementById('tx-installment').value.trim(),
+          status: document.getElementById('tx-paid').checked ? 'Pago' : 'Pendente'
+        });
+        saveTx();
+        render();
+        e.target.reset();
+        modal.hidden = true;
+      });
+
+      render();
+    })();
+  </script>
+
+
+</body></html>

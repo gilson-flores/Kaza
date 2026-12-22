@@ -1,0 +1,375 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catálogo — Casa &amp; Atacarejo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'emerald-accent': '#10B981',
+        'amber-alert': '#F59E0B',
+        'coral-expense': '#EF4444',
+        'dark-primary': '#4EDEA3',
+        'dark-on-primary': '#003824',
+        'dark-primary-container': '#10B981',
+        'dark-on-primary-container': '#00422B',
+        'dark-secondary': '#9ED2B5',
+        'dark-on-secondary': '#013824',
+        'dark-secondary-container': '#21523C',
+        'dark-on-secondary-container': '#91C4A8',
+        'dark-tertiary': '#FFB3AF',
+        'dark-on-tertiary': '#650911',
+        'dark-tertiary-container': '#FC7C78',
+        'dark-on-tertiary-container': '#711419',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-background': '#0B1326',
+        'dark-on-background': '#DAE2FD',
+        'dark-surface': '#0B1326',
+        'dark-surface-dim': '#0B1326',
+        'dark-surface-bright': '#31394D',
+        'dark-surface-container-lowest': '#060E20',
+        'dark-surface-container-low': '#131B2E',
+        'dark-surface-container': '#171F33',
+        'dark-surface-container-high': '#222A3D',
+        'dark-surface-container-highest': '#2D3449',
+        'dark-on-surface': '#DAE2FD',
+        'dark-surface-variant': '#3C4A42',
+        'dark-on-surface-variant': '#BBCABF',
+        'dark-outline': '#86948A',
+        'dark-outline-variant': '#3C4A42',
+        'dark-inverse-surface': '#DAE2FD',
+        'dark-inverse-on-surface': '#283044',
+        'dark-inverse-primary': '#006C49',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-emerald-accent/30">
+  <div class="min-h-[884px] flex flex-col lg:flex-row bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Desktop Collapsible Sidebar -->
+    <aside id="desktop-sidebar" class="hidden lg:flex lg:flex-col w-60 shrink-0 min-h-[884px] bg-dark-surface-container-low/80 backdrop-blur-xl border-r border-dark-outline-variant/40 p-gutter-lg gap-gutter-xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="w-9 h-9 rounded-md bg-emerald-accent/15 border border-emerald-accent/30 flex items-center justify-center text-emerald-accent shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
+          </div>
+          <div class="sidebar-label min-w-0">
+            <p class="font-headline text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Casa &amp; Atacarejo</p>
+            <p class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Gestão Doméstica</p>
+          </div>
+        </div>
+        <button id="sidebar-toggle" type="button" aria-label="Recolher menu lateral" class="w-8 h-8 rounded-md flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+        </button>
+      </div>
+
+      <nav aria-label="Navegação principal" class="flex flex-col gap-gutter-xs flex-1">
+        <a href="../visao-geral/VisaoGeral.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Visão Geral</span>
+        </a>
+        <a href="../financas/Financas.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Finanças</span>
+        </a>
+        <a href="../calculadora/Calculadora.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Calculadora</span>
+        </a>
+        <a href="../catalogo/Catalogo.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md bg-dark-secondary-container/70 border border-emerald-accent/30 text-dark-primary font-label text-label-lg transition-colors">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Catálogo</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 px-page-margin lg:px-gutter-xl py-gutter-lg pb-28 lg:pb-gutter-xl">
+      <div class="max-w-6xl mx-auto flex flex-col gap-gutter-lg">
+
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-headline-lg text-dark-on-surface" data-design-text-token="headline-lg">Catálogo Canônico</h1>
+            <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Lista mestre de produtos sem marca e histórico de preços</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button id="import-btn" type="button" class="px-gutter-md py-gutter-sm rounded-full bg-dark-surface-container-high/80 border border-dark-outline-variant/40 text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright">
+              Importar Catálogo (JSON/CSV)
+            </button>
+            <button id="new-product-btn" type="button" class="px-gutter-lg py-gutter-sm rounded-full bg-emerald-accent text-dark-on-primary font-label text-label-sm hover:bg-dark-primary">
+              + Novo Produto Genérico
+            </button>
+          </div>
+        </header>
+
+        <!-- Golden Rule Banner -->
+        <section aria-label="Regra de ouro do catálogo" class="p-gutter-md rounded-lg bg-dark-secondary-container/40 border border-emerald-accent/30 flex items-center gap-gutter-md">
+          <svg class="w-5 h-5 text-emerald-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+          <p class="font-body text-body-sm text-dark-on-surface" data-design-text-token="body-sm">
+            Regra de ouro: um produto genérico por item, sem nomes de marcas e sem duplicatas (ex.: apenas Linguiça calabresa).
+          </p>
+        </section>
+
+        <!-- Search & Sector Filter -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md">
+          <div class="sm:col-span-7 relative flex items-center">
+            <span class="absolute left-3 text-dark-outline pointer-events-none" aria-hidden="true">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            </span>
+            <input id="catalog-search" type="search" placeholder="Pesquisar produto genérico..." class="w-full pl-10 pr-gutter-md py-gutter-sm rounded-md bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface placeholder:text-dark-outline font-body text-body-md focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+          </div>
+          <select id="sector-filter" aria-label="Filtrar por setor" class="sm:col-span-5 px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container/80 border border-dark-outline-variant/40 text-dark-on-surface font-body text-body-md focus:border-emerald-accent focus:ring-1 focus:ring-emerald-accent">
+            <option value="Todos">Todos os setores (12)</option>
+            <option value="Açougue e Aves">Açougue e Aves</option>
+            <option value="Frios e Laticínios">Frios e Laticínios</option>
+            <option value="Mercearia Básica">Mercearia Básica</option>
+            <option value="Massas e Molhos">Massas e Molhos</option>
+            <option value="Padaria e Matinais">Padaria e Matinais</option>
+            <option value="Hortifruti">Hortifruti</option>
+            <option value="Congelados">Congelados</option>
+            <option value="Bebidas">Bebidas</option>
+            <option value="Limpeza">Limpeza</option>
+            <option value="Higiene Pessoal">Higiene Pessoal</option>
+            <option value="Utilidades">Utilidades</option>
+            <option value="Pet">Pet</option>
+          </select>
+        </div>
+
+        <!-- Catalog List -->
+        <section aria-label="Produtos do catálogo" id="catalog-list" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm"></section>
+
+      </div>
+    </main>
+
+    <!-- New Product Modal -->
+    <div id="product-modal" hidden class="fixed inset-0 z-50 bg-dark-scrim/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-gutter-lg">
+      <div class="w-full sm:max-w-md rounded-t-xl sm:rounded-xl bg-dark-surface-container-high border border-dark-outline-variant/50 p-gutter-xl flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-headline text-headline-md text-dark-on-surface">Novo Produto Genérico</h2>
+          <button id="close-product-modal" type="button" aria-label="Fechar" class="w-8 h-8 rounded-full flex items-center justify-center text-dark-on-surface-variant hover:bg-dark-surface-bright">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+          </button>
+        </div>
+        <form id="product-form" class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant">Nome Genérico (sem marca)</span>
+            <input id="prod-name" type="text" required placeholder="Ex.: Azeite de oliva" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md">
+          </label>
+          <p id="dup-error" hidden role="alert" class="font-body text-body-sm text-coral-expense">Produto já existe no catálogo canônico.</p>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant">Setor</span>
+            <select id="prod-sector" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md">
+              <option value="Açougue e Aves">Açougue e Aves</option>
+              <option value="Frios e Laticínios">Frios e Laticínios</option>
+              <option value="Mercearia Básica">Mercearia Básica</option>
+              <option value="Massas e Molhos">Massas e Molhos</option>
+              <option value="Padaria e Matinais">Padaria e Matinais</option>
+              <option value="Hortifruti">Hortifruti</option>
+              <option value="Congelados">Congelados</option>
+              <option value="Bebidas">Bebidas</option>
+              <option value="Limpeza">Limpeza</option>
+              <option value="Higiene Pessoal">Higiene Pessoal</option>
+              <option value="Utilidades">Utilidades</option>
+              <option value="Pet">Pet</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant">Último Preço Pago (R$)</span>
+            <input id="prod-price" type="number" step="0.01" min="0" required placeholder="0,00" class="w-full px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-dark-on-surface font-body text-body-md tabular-nums">
+          </label>
+          <button type="submit" class="w-full py-gutter-md rounded-full bg-emerald-accent text-dark-on-primary font-label text-label-lg hover:bg-dark-primary">Salvar no Catálogo</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Mobile Fixed Bottom Navigation -->
+    <nav aria-label="Navegação mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-dark-outline-variant/40 grid grid-cols-4 px-gutter-sm py-gutter-sm">
+      <a href="../visao-geral/VisaoGeral.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+        <span class="font-label text-label-sm">Visão Geral</span>
+      </a>
+      <a href="../financas/Financas.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        <span class="font-label text-label-sm">Finanças</span>
+      </a>
+      <a href="../calculadora/Calculadora.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+        <span class="font-label text-label-sm">Calculadora</span>
+      </a>
+      <a href="../catalogo/Catalogo.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-emerald-accent">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+        <span class="font-label text-label-sm">Catálogo</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById('desktop-sidebar');
+      document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+        const collapsed = sidebar.classList.toggle('w-20');
+        sidebar.classList.toggle('w-60', !collapsed);
+        sidebar.querySelectorAll('.sidebar-label').forEach((el) => el.classList.toggle('hidden', collapsed));
+      });
+
+      const defaultCatalog = [
+        { name: 'Linguiça calabresa', sector: 'Açougue e Aves', lastPrice: 24.90, prevPrice: 26.50 },
+        { name: 'Arroz branco', sector: 'Mercearia Básica', lastPrice: 26.90, prevPrice: 25.40 },
+        { name: 'Feijão carioca', sector: 'Mercearia Básica', lastPrice: 7.49, prevPrice: 7.49 },
+        { name: 'Peito de frango', sector: 'Açougue e Aves', lastPrice: 18.90, prevPrice: 19.90 },
+        { name: 'Leite integral', sector: 'Frios e Laticínios', lastPrice: 4.59, prevPrice: 4.29 },
+        { name: 'Café torrado e moído', sector: 'Padaria e Matinais', lastPrice: 19.80, prevPrice: 18.50 },
+        { name: 'Óleo de soja', sector: 'Mercearia Básica', lastPrice: 6.79, prevPrice: 7.10 },
+        { name: 'Detergente líquido', sector: 'Limpeza', lastPrice: 2.39, prevPrice: 2.39 },
+        { name: 'Sabão em pó', sector: 'Limpeza', lastPrice: 16.90, prevPrice: 18.20 },
+        { name: 'Papel higiênico', sector: 'Higiene Pessoal', lastPrice: 18.50, prevPrice: 18.50 },
+        { name: 'Tomate', sector: 'Hortifruti', lastPrice: 6.99, prevPrice: 8.40 },
+        { name: 'Banana', sector: 'Hortifruti', lastPrice: 5.49, prevPrice: 5.20 },
+        { name: 'Queijo mussarela', sector: 'Frios e Laticínios', lastPrice: 38.90, prevPrice: 38.90 },
+        { name: 'Macarrão espaguete', sector: 'Massas e Molhos', lastPrice: 4.29, prevPrice: 4.79 },
+        { name: 'Água mineral', sector: 'Bebidas', lastPrice: 2.19, prevPrice: 2.19 },
+        { name: 'Ração para cães', sector: 'Pet', lastPrice: 89.90, prevPrice: 94.00 }
+      ];
+
+      let catalog = defaultCatalog;
+      try {
+        const sc = localStorage.getItem('casa_atacarejo_catalog');
+        if (sc) catalog = JSON.parse(sc);
+        else localStorage.setItem('casa_atacarejo_catalog', JSON.stringify(catalog));
+      } catch (e) {}
+
+      const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const formatBRL = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+      const render = () => {
+        const q = norm(document.getElementById('catalog-search').value);
+        const sec = document.getElementById('sector-filter').value;
+        const filtered = catalog.filter((p) => (!q || norm(p.name).includes(q)) && (sec === 'Todos' || p.sector === sec));
+        const list = document.getElementById('catalog-list');
+        list.innerHTML = filtered.map((p) => {
+          const diff = p.prevPrice > 0 ? Math.round(((p.lastPrice - p.prevPrice) / p.prevPrice) * 100) : 0;
+          let badge = `<span class="px-gutter-sm py-gutter-xs rounded-full bg-dark-surface-container-high text-dark-on-surface-variant font-label text-label-sm">Manteve</span>`;
+          if (diff > 0) badge = `<span class="px-gutter-sm py-gutter-xs rounded-full bg-dark-error-container/70 text-dark-error font-label text-label-sm tabular-nums">Subiu ${diff}%</span>`;
+          if (diff < 0) badge = `<span class="px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container/70 text-dark-primary font-label text-label-sm tabular-nums">Caiu ${Math.abs(diff)}%</span>`;
+          return `<article class="p-gutter-md rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex items-center justify-between gap-gutter-md">
+            <div class="min-w-0">
+              <h3 class="font-title text-title-md text-dark-on-surface truncate">${p.name}</h3>
+              <p class="font-body text-body-sm text-dark-on-surface-variant truncate">${p.sector}</p>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              ${badge}
+              <span class="font-headline text-title-md text-dark-on-surface tabular-nums">${formatBRL(p.lastPrice)}</span>
+            </div>
+          </article>`;
+        }).join('');
+      };
+
+      document.getElementById('catalog-search').addEventListener('input', render);
+      document.getElementById('sector-filter').addEventListener('change', render);
+
+      const modal = document.getElementById('product-modal');
+      document.getElementById('new-product-btn').addEventListener('click', () => { modal.hidden = false; });
+      document.getElementById('close-product-modal').addEventListener('click', () => { modal.hidden = true; });
+      document.getElementById('import-btn').addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,.csv';
+        input.click();
+      });
+
+      document.getElementById('product-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('prod-name').value.trim();
+        const dup = catalog.some((p) => norm(p.name) === norm(name));
+        document.getElementById('dup-error').hidden = !dup;
+        if (dup) return;
+        const price = Number(document.getElementById('prod-price').value);
+        catalog.unshift({ name, sector: document.getElementById('prod-sector').value, lastPrice: price, prevPrice: price });
+        try { localStorage.setItem('casa_atacarejo_catalog', JSON.stringify(catalog)); } catch (e) {}
+        render();
+        e.target.reset();
+        modal.hidden = true;
+      });
+
+      render();
+    })();
+  </script>
+
+
+</body></html>

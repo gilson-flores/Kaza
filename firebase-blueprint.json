@@ -1,0 +1,387 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Preferências financeiras e tetos de orçamento do usuário (sem PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do proprietário autenticado."
+        },
+        "monthlyBudget": {
+          "type": "number",
+          "description": "Teto mensal global de despesas da casa (0 a 10000000)."
+        },
+        "defaultCartLimit": {
+          "type": "number",
+          "description": "Teto padrão da calculadora de supermercado (10 a 1000000)."
+        },
+        "categoryBudgets": {
+          "type": "object",
+          "description": "Mapa opcional de tetos mensais por categoria."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação definido pelo servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização definido pelo servidor."
+        }
+      },
+      "required": ["ownerId", "monthlyBudget", "defaultCartLimit", "categoryBudgets", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Lançamento financeiro pontual vinculado a um mês calendário real.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Receita", "Despesa"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Supermercado",
+            "Moradia",
+            "Contas Fixas",
+            "Transporte",
+            "Saúde",
+            "Lazer",
+            "Cartão/Parcelamentos",
+            "Salário/Renda",
+            "Outros"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["Pix", "Débito", "Dinheiro", "Cartão de Crédito"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pago", "Pendente"]
+        },
+        "sourcePurchaseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "type", "description", "amount", "date", "monthKey", "category", "method", "status", "createdAt", "updatedAt"]
+    },
+    "FinancialSeries": {
+      "title": "FinancialSeries",
+      "description": "Regra de receita/despesa fixa recorrente ou plano parcelado.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["fixed", "installment"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Receita", "Despesa"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Supermercado",
+            "Moradia",
+            "Contas Fixas",
+            "Transporte",
+            "Saúde",
+            "Lazer",
+            "Cartão/Parcelamentos",
+            "Salário/Renda",
+            "Outros"
+          ]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["Pix", "Débito", "Dinheiro", "Cartão de Crédito"]
+        },
+        "startMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "endMonth": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "totalInstallments": {
+          "type": "number"
+        },
+        "dueDay": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "kind", "type", "description", "amount", "category", "method", "startMonth", "dueDay", "createdAt", "updatedAt"]
+    },
+    "SeriesOverride": {
+      "title": "SeriesOverride",
+      "description": "Exceção pontual de um mês específico para uma série fixa ou parcelada.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seriesId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pago", "Pendente"]
+        },
+        "amountOverride": {
+          "type": "number"
+        },
+        "descriptionOverride": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "skipped": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "seriesId", "monthKey", "createdAt", "updatedAt"]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Produto genérico canônico sem marca com histórico de último preço.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sector": {
+          "type": "string",
+          "enum": [
+            "Açougue e Aves",
+            "Frios e Laticínios",
+            "Mercearia Básica",
+            "Massas e Molhos",
+            "Padaria e Matinais",
+            "Hortifruti",
+            "Congelados",
+            "Bebidas",
+            "Limpeza",
+            "Higiene Pessoal",
+            "Utilidades",
+            "Pet"
+          ]
+        },
+        "lastPrice": {
+          "type": "number"
+        },
+        "prevPrice": {
+          "type": "number"
+        },
+        "defaultUnit": {
+          "type": "string",
+          "enum": ["Unidade", "Kg"]
+        },
+        "lastPurchasedAt": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "normalizedName", "sector", "lastPrice", "prevPrice", "defaultUnit", "createdAt", "updatedAt"]
+    },
+    "ShoppingCart": {
+      "title": "ShoppingCart",
+      "description": "Carrinho ativo da calculadora de atacarejo com limite de itens.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "limitAmount": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "limitAmount", "items", "createdAt", "updatedAt"]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "Resumo imutável de uma compra finalizada na calculadora.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "wholesaleSavings": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "monthKey", "totalAmount", "wholesaleSavings", "itemCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Preferências financeiras privadas do usuário autenticado."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Lançamentos financeiros pontuais do usuário."
+    },
+    "/users/{userId}/series/{seriesId}": {
+      "schema": { "$ref": "#/entities/FinancialSeries" },
+      "description": "Regras fixas mensais e planos parcelados do usuário."
+    },
+    "/users/{userId}/seriesOverrides/{overrideId}": {
+      "schema": { "$ref": "#/entities/SeriesOverride" },
+      "description": "Ajustes e baixas de pagamento por mês para cada série."
+    },
+    "/users/{userId}/catalog/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "Catálogo canônico de produtos genéricos sem marca."
+    },
+    "/users/{userId}/carts/{cartId}": {
+      "schema": { "$ref": "#/entities/ShoppingCart" },
+      "description": "Carrinho ativo da calculadora de compras."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseRecord" },
+      "description": "Histórico imutável de compras concluídas."
+    }
+  }
+}

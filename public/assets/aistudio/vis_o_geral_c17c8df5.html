@@ -1,0 +1,495 @@
+<!DOCTYPE html><html lang="pt-BR" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visão Geral — Casa &amp; Atacarejo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'emerald-accent': '#10B981',
+        'amber-alert': '#F59E0B',
+        'coral-expense': '#EF4444',
+        'dark-primary': '#4EDEA3',
+        'dark-on-primary': '#003824',
+        'dark-primary-container': '#10B981',
+        'dark-on-primary-container': '#00422B',
+        'dark-secondary': '#9ED2B5',
+        'dark-on-secondary': '#013824',
+        'dark-secondary-container': '#21523C',
+        'dark-on-secondary-container': '#91C4A8',
+        'dark-tertiary': '#FFB3AF',
+        'dark-on-tertiary': '#650911',
+        'dark-tertiary-container': '#FC7C78',
+        'dark-on-tertiary-container': '#711419',
+        'dark-error': '#FFB3AD',
+        'dark-on-error': '#68000A',
+        'dark-error-container': '#930013',
+        'dark-on-error-container': '#FFDAD7',
+        'dark-warning': '#FFB95F',
+        'dark-on-warning': '#472A00',
+        'dark-warning-container': '#653E00',
+        'dark-on-warning-container': '#FFDDB8',
+        'dark-background': '#0B1326',
+        'dark-on-background': '#DAE2FD',
+        'dark-surface': '#0B1326',
+        'dark-surface-dim': '#0B1326',
+        'dark-surface-bright': '#31394D',
+        'dark-surface-container-lowest': '#060E20',
+        'dark-surface-container-low': '#131B2E',
+        'dark-surface-container': '#171F33',
+        'dark-surface-container-high': '#222A3D',
+        'dark-surface-container-highest': '#2D3449',
+        'dark-on-surface': '#DAE2FD',
+        'dark-surface-variant': '#3C4A42',
+        'dark-on-surface-variant': '#BBCABF',
+        'dark-outline': '#86948A',
+        'dark-outline-variant': '#3C4A42',
+        'dark-inverse-surface': '#DAE2FD',
+        'dark-inverse-on-surface': '#283044',
+        'dark-inverse-primary': '#006C49',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-emerald-accent/30">
+  <div class="min-h-[884px] flex flex-col lg:flex-row bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Desktop Collapsible Sidebar -->
+    <aside id="desktop-sidebar" class="hidden lg:flex lg:flex-col w-60 shrink-0 min-h-[884px] bg-dark-surface-container-low/80 backdrop-blur-xl border-r border-dark-outline-variant/40 p-gutter-lg gap-gutter-xl transition-colors duration-state-change" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="w-9 h-9 rounded-md bg-emerald-accent/15 border border-emerald-accent/30 flex items-center justify-center text-emerald-accent shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
+          </div>
+          <div class="sidebar-label min-w-0">
+            <p class="font-headline text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Casa &amp; Atacarejo</p>
+            <p class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Gestão Doméstica</p>
+          </div>
+        </div>
+        <button id="sidebar-toggle" type="button" aria-label="Recolher menu lateral" class="w-8 h-8 rounded-md flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors duration-state-change">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path></svg>
+        </button>
+      </div>
+
+      <nav aria-label="Navegação principal" class="flex flex-col gap-gutter-xs flex-1">
+        <a href="../visao-geral/VisaoGeral.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md bg-dark-secondary-container/70 border border-emerald-accent/30 text-dark-primary font-label text-label-lg transition-colors duration-state-change">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Visão Geral</span>
+        </a>
+        <a href="../financas/Financas.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors duration-state-change">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Finanças</span>
+        </a>
+        <a href="../calculadora/Calculadora.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors duration-state-change">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Calculadora</span>
+        </a>
+        <a href="../catalogo/Catalogo.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-md rounded-md text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/60 font-label text-label-lg transition-colors duration-state-change">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+          <span class="sidebar-label" data-design-text-token="label-lg">Catálogo</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 min-w-0 px-page-margin lg:px-gutter-xl py-gutter-lg pb-28 lg:pb-gutter-xl">
+      <div class="max-w-6xl mx-auto flex flex-col gap-gutter-xl">
+
+        <!-- Header -->
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div>
+              <h1 class="font-headline text-headline-lg text-dark-on-surface" data-design-text-token="headline-lg">Visão Geral</h1>
+              <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Resumo financeiro da casa</p>
+            </div>
+            <div class="flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-surface-container/80 backdrop-blur-md border border-dark-outline-variant/40">
+              <button id="prev-month" type="button" aria-label="Mês anterior" class="w-7 h-7 rounded-full flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+              </button>
+              <span id="month-label" class="font-label text-label-sm text-dark-on-surface px-gutter-xs tabular-nums" data-design-text-token="label-sm">Dezembro 2026</span>
+              <button id="next-month" type="button" aria-label="Próximo mês" class="w-7 h-7 rounded-full flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high transition-colors">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </button>
+            </div>
+          </div>
+
+          <a href="../calculadora/Calculadora.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-emerald-accent text-dark-on-primary font-label text-label-lg hover:bg-dark-primary active:scale-95 transition-colors duration-state-change">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+            <span data-design-text-token="label-lg">Iniciar Compra no Mercado</span>
+          </a>
+        </header>
+
+        <!-- Top 4 Summary Cards -->
+        <section aria-label="Indicadores do mês" class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Saldo Atual do Mês</span>
+              <svg class="w-4 h-4 text-emerald-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
+            </div>
+            <div>
+              <p id="kpi-balance" class="font-headline text-headline-md text-emerald-accent tabular-nums" data-design-text-token="headline-md">R$ 3.420,80</p>
+              <p class="font-body text-body-sm text-dark-on-surface-variant mt-gutter-xs" data-design-text-token="body-sm">Disponível</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Total de Receitas</span>
+              <svg class="w-4 h-4 text-emerald-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"></path><path d="M7 7h10v10"></path></svg>
+            </div>
+            <div>
+              <p id="kpi-income" class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">R$ 8.650,00</p>
+              <p class="font-body text-body-sm text-dark-primary mt-gutter-xs" data-design-text-token="body-sm">2 entradas no mês</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Total de Despesas</span>
+              <svg class="w-4 h-4 text-coral-expense shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7 17 17"></path><path d="M17 7v10H7"></path></svg>
+            </div>
+            <div>
+              <p id="kpi-expense" class="font-headline text-headline-md text-coral-expense tabular-nums" data-design-text-token="headline-md">R$ 5.229,20</p>
+              <p class="font-body text-body-sm text-dark-on-surface-variant mt-gutter-xs" data-design-text-token="body-sm">Pagas e pendentes</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col justify-between gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-xs">
+              <span class="font-label text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Gasto em Supermercado</span>
+              <svg class="w-4 h-4 text-dark-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+            </div>
+            <div>
+              <p id="kpi-grocery" class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">R$ 1.486,40</p>
+              <p class="font-body text-body-sm text-dark-on-surface-variant mt-gutter-xs" data-design-text-token="body-sm">28% das despesas</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- Monthly Household Budget Bar -->
+        <section aria-label="Orçamento Mensal da Casa" class="p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col gap-gutter-md">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 class="font-headline text-title-md text-dark-on-surface text-balance" data-design-text-token="title-md">Orçamento Mensal da Casa</h2>
+              <span id="budget-badge" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-warning-container/70 text-dark-warning font-label text-label-sm tabular-nums" data-design-text-token="label-sm">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+                <span>Atenção: 83%</span>
+              </span>
+            </div>
+            <p id="budget-summary" class="font-body text-body-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">
+              R$ 5.229,20 de R$ 6.300,00
+            </p>
+          </div>
+          <div class="w-full h-3 rounded-full bg-dark-surface-container-lowest overflow-hidden border border-dark-outline-variant/30" role="progressbar" aria-valuenow="83" aria-valuemin="0" aria-valuemax="100">
+            <div id="budget-bar" class="h-full rounded-full bg-amber-alert transition-colors duration-state-change" style="width: 83%"></div>
+          </div>
+          <div class="flex items-center justify-between text-body-sm text-dark-on-surface-variant tabular-nums">
+            <span data-design-text-token="body-sm">Restam R$ 1.070,80 para o teto mensal</span>
+            <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">Alerta em 80%</span>
+          </div>
+        </section>
+
+        <!-- Category Distribution + Recent Movements & Next Due -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+          <!-- Category Distribution Chart -->
+          <section aria-label="Distribuição de despesas por categoria" class="lg:col-span-6 p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col gap-gutter-lg">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 class="font-headline text-title-md text-dark-on-surface" data-design-text-token="title-md">Despesas por Categoria</h2>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">8 categorias</span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-md" id="category-bars">
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-body-sm">
+                  <span class="text-dark-on-surface" data-design-text-token="body-sm">Moradia</span>
+                  <span class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 1.850,00 (35%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-dark-surface-container-lowest overflow-hidden"><div class="h-full rounded-full bg-emerald-accent" style="width: 35%"></div></div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-body-sm">
+                  <span class="text-dark-on-surface" data-design-text-token="body-sm">Supermercado</span>
+                  <span class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 1.486,40 (28%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-dark-surface-container-lowest overflow-hidden"><div class="h-full rounded-full bg-dark-primary" style="width: 28%"></div></div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-body-sm">
+                  <span class="text-dark-on-surface" data-design-text-token="body-sm">Cartão/Parcelamentos</span>
+                  <span class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 640,00 (12%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-dark-surface-container-lowest overflow-hidden"><div class="h-full rounded-full bg-amber-alert" style="width: 12%"></div></div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-body-sm">
+                  <span class="text-dark-on-surface" data-design-text-token="body-sm">Contas Fixas</span>
+                  <span class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 498,90 (10%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-dark-surface-container-lowest overflow-hidden"><div class="h-full rounded-full bg-dark-secondary" style="width: 10%"></div></div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between text-body-sm">
+                  <span class="text-dark-on-surface" data-design-text-token="body-sm">Transporte</span>
+                  <span class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 320,00 (6%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-dark-surface-container-lowest overflow-hidden"><div class="h-full rounded-full bg-dark-outline" style="width: 6%"></div></div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-dark-outline-variant/30">
+                <div class="p-gutter-sm rounded-md bg-dark-surface-container-low/80">
+                  <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Saúde</p>
+                  <p class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 185,90</p>
+                </div>
+                <div class="p-gutter-sm rounded-md bg-dark-surface-container-low/80">
+                  <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Lazer</p>
+                  <p class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 148,00</p>
+                </div>
+                <div class="p-gutter-sm rounded-md bg-dark-surface-container-low/80">
+                  <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Outros</p>
+                  <p class="font-label text-label-sm text-dark-on-surface tabular-nums" data-design-text-token="label-sm">R$ 100,00</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Column: Next Due + Last 5 Movements -->
+          <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+
+            <!-- Próximo Vencimento -->
+            <section aria-label="Próximo vencimento" class="p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-amber-alert/35 flex items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <div class="w-10 h-10 rounded-md bg-dark-warning-container/70 text-dark-warning flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path></svg>
+                </div>
+                <div class="min-w-0">
+                  <p class="font-label text-label-sm text-dark-warning" data-design-text-token="label-sm">Próximo Vencimento</p>
+                  <p class="font-title text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Energia Elétrica — 24/12</p>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="font-headline text-title-md text-dark-on-surface tabular-nums" data-design-text-token="title-md">R$ 248,90</p>
+                <a href="../financas/Financas.html" class="font-label text-label-sm text-dark-primary hover:underline" data-design-text-token="label-sm">Pagar agora</a>
+              </div>
+            </section>
+
+            <!-- Últimas 5 Movimentações -->
+            <section aria-label="Últimas 5 movimentações" class="p-gutter-lg rounded-lg bg-dark-surface-container/75 backdrop-blur-md border border-dark-outline-variant/40 flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <h2 class="font-headline text-title-md text-dark-on-surface" data-design-text-token="title-md">Últimas 5 Movimentações</h2>
+                <a href="../financas/Financas.html" class="font-label text-label-sm text-dark-primary hover:underline" data-design-text-token="label-sm">Ver todas</a>
+              </div>
+
+              <ul id="recent-movements" class="flex flex-col gap-gutter-sm">
+                <li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Atacadão Compra Mensal</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Supermercado · 19/12 · Débito</p>
+                  </div>
+                  <span class="font-label text-label-lg text-coral-expense tabular-nums shrink-0" data-design-text-token="label-lg">- R$ 684,20</span>
+                </li>
+                <li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Salário Mensal</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Receita · 15/12 · Pix</p>
+                  </div>
+                  <span class="font-label text-label-lg text-emerald-accent tabular-nums shrink-0" data-design-text-token="label-lg">+ R$ 6.800,00</span>
+                </li>
+                <li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Assaí Reposição</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Supermercado · 12/12 · Pix</p>
+                  </div>
+                  <span class="font-label text-label-lg text-coral-expense tabular-nums shrink-0" data-design-text-token="label-lg">- R$ 412,20</span>
+                </li>
+                <li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Posto Shell Combustível</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Transporte · 10/12 · Crédito</p>
+                  </div>
+                  <span class="font-label text-label-lg text-coral-expense tabular-nums shrink-0" data-design-text-token="label-lg">- R$ 210,00</span>
+                </li>
+                <li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Aluguel Apartamento</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Moradia · 05/12 · Pix</p>
+                  </div>
+                  <span class="font-label text-label-lg text-coral-expense tabular-nums shrink-0" data-design-text-token="label-lg">- R$ 1.850,00</span>
+                </li>
+              </ul>
+            </section>
+
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Mobile Fixed Bottom Navigation -->
+    <nav aria-label="Navegação mobile" class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-dark-surface-container-low/95 backdrop-blur-xl border-t border-dark-outline-variant/40 grid grid-cols-4 px-gutter-sm py-gutter-sm">
+      <a href="../visao-geral/VisaoGeral.html" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-emerald-accent">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect></svg>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Visão Geral</span>
+      </a>
+      <a href="../financas/Financas.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Finanças</span>
+      </a>
+      <a href="../calculadora/Calculadora.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Calculadora</span>
+      </a>
+      <a href="../catalogo/Catalogo.html" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs rounded-md text-dark-on-surface-variant hover:text-dark-on-surface">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path></svg>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Catálogo</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById('desktop-sidebar');
+      const toggle = document.getElementById('sidebar-toggle');
+      if (toggle && sidebar) {
+        toggle.addEventListener('click', () => {
+          const collapsed = sidebar.classList.toggle('w-20');
+          sidebar.classList.toggle('w-60', !collapsed);
+          sidebar.querySelectorAll('.sidebar-label').forEach((el) => el.classList.toggle('hidden', collapsed));
+        });
+      }
+
+      const months = ['Outubro 2026', 'Novembro 2026', 'Dezembro 2026', 'Janeiro 2027'];
+      let idx = 2;
+      const label = document.getElementById('month-label');
+      document.getElementById('prev-month')?.addEventListener('click', () => {
+        idx = (idx - 1 + months.length) % months.length;
+        if (label) label.textContent = months[idx];
+      });
+      document.getElementById('next-month')?.addEventListener('click', () => {
+        idx = (idx + 1) % months.length;
+        if (label) label.textContent = months[idx];
+      });
+
+      const formatBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      try {
+        const saved = localStorage.getItem('casa_atacarejo_transactions');
+        if (saved) {
+          const list = JSON.parse(saved);
+          if (Array.isArray(list) && list.length > 0) {
+            const income = list.filter((t) => t.type === 'Receita').reduce((s, t) => s + Number(t.amount || 0), 0);
+            const expense = list.filter((t) => t.type === 'Despesa').reduce((s, t) => s + Number(t.amount || 0), 0);
+            const grocery = list.filter((t) => t.type === 'Despesa' && t.category === 'Supermercado').reduce((s, t) => s + Number(t.amount || 0), 0);
+            const balance = income - expense;
+            const budget = 6300;
+            const pct = Math.round((expense / budget) * 100);
+
+            document.getElementById('kpi-balance').textContent = formatBRL(balance);
+            document.getElementById('kpi-income').textContent = formatBRL(income);
+            document.getElementById('kpi-expense').textContent = formatBRL(expense);
+            document.getElementById('kpi-grocery').textContent = formatBRL(grocery);
+            document.getElementById('budget-summary').textContent = `${formatBRL(expense)} de ${formatBRL(budget)}`;
+            const bar = document.getElementById('budget-bar');
+            const badge = document.getElementById('budget-badge');
+            if (bar) {
+              bar.style.width = `${Math.min(pct, 100)}%`;
+              bar.className = 'h-full rounded-full transition-colors duration-state-change ' + (pct >= 100 ? 'bg-coral-expense' : pct >= 80 ? 'bg-amber-alert' : 'bg-emerald-accent');
+            }
+            if (badge) {
+              badge.className = 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm tabular-nums ' + (pct >= 100 ? 'bg-dark-error-container/70 text-dark-error' : pct >= 80 ? 'bg-dark-warning-container/70 text-dark-warning' : 'bg-dark-secondary-container/70 text-dark-primary');
+              const span = badge.querySelector('span');
+              if (span) span.textContent = pct >= 100 ? `Estouro: ${pct}%` : pct >= 80 ? `Atenção: ${pct}%` : `Saudável: ${pct}%`;
+            }
+
+            const recent = document.getElementById('recent-movements');
+            if (recent) {
+              recent.innerHTML = list.slice(0, 5).map((t) => {
+                const isInc = t.type === 'Receita';
+                return `<li class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md bg-dark-surface-container-low/70 border border-dark-outline-variant/25">
+                  <div class="min-w-0">
+                    <p class="font-label text-label-lg text-dark-on-surface truncate">${t.desc}</p>
+                    <p class="font-body text-body-sm text-dark-on-surface-variant">${t.category} · ${t.date} · ${t.method}</p>
+                  </div>
+                  <span class="font-label text-label-lg ${isInc ? 'text-emerald-accent' : 'text-coral-expense'} tabular-nums shrink-0">${isInc ? '+' : '-'} ${formatBRL(Number(t.amount))}</span>
+                </li>`;
+              }).join('');
+            }
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,6 @@
+{
+  "name": "Casa & Atacarejo",
+  "description": "Gestão de finanças pessoais e domésticas com gráficos detalhados, recorrências mensais, parcelamentos, calculadora de atacarejo em tempo real e catálogo canônico de produtos sem marca.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

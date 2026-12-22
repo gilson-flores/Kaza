@@ -1,0 +1,449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTxType(val) {
+      return val is string && val in ['Receita', 'Despesa'];
+    }
+
+    function isValidCategory(val) {
+      return val is string && val in [
+        'Supermercado',
+        'Moradia',
+        'Contas Fixas',
+        'Transporte',
+        'Saúde',
+        'Lazer',
+        'Cartão/Parcelamentos',
+        'Salário/Renda',
+        'Outros'
+      ];
+    }
+
+    function isValidMethod(val) {
+      return val is string && val in ['Pix', 'Débito', 'Dinheiro', 'Cartão de Crédito'];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['Pago', 'Pendente'];
+    }
+
+    function isValidUnit(val) {
+      return val is string && val in ['Unidade', 'Kg'];
+    }
+
+    function isValidSector(val) {
+      return val is string && val in [
+        'Açougue e Aves',
+        'Frios e Laticínios',
+        'Mercearia Básica',
+        'Massas e Molhos',
+        'Padaria e Matinais',
+        'Hortifruti',
+        'Congelados',
+        'Bebidas',
+        'Limpeza',
+        'Higiene Pessoal',
+        'Utilidades',
+        'Pet'
+      ];
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 10000000
+        && data.defaultCartLimit is number && data.defaultCartLimit >= 10 && data.defaultCartLimit <= 1000000
+        && data.categoryBudgets is map && data.categoryBudgets.size() <= 12
+        && data.categoryBudgets.keys().hasOnly([
+          'Supermercado', 'Moradia', 'Contas Fixas', 'Transporte', 'Saúde', 'Lazer', 'Cartão/Parcelamentos', 'Salário/Renda', 'Outros'
+        ])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'sourcePurchaseId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidTxType(data.type)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 120
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && isValidCategory(data.category)
+        && isValidMethod(data.method)
+        && isValidStatus(data.status)
+        && (!('sourcePurchaseId' in data) || isValidId(data.sourcePurchaseId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeries(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'kind', 'type', 'description', 'amount', 'category', 'method', 'startMonth', 'dueDay', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'kind', 'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.kind is string && data.kind in ['fixed', 'installment']
+        && isValidTxType(data.type)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 120
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && isValidCategory(data.category)
+        && isValidMethod(data.method)
+        && isValidMonthKey(data.startMonth)
+        && (!('endMonth' in data) || isValidMonthKey(data.endMonth))
+        && (
+          (data.kind == 'installment'
+            && 'totalInstallments' in data
+            && data.totalInstallments is int
+            && data.totalInstallments >= 2
+            && data.totalInstallments <= 120)
+          || (data.kind == 'fixed' && !('totalInstallments' in data))
+        )
+        && data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeriesOverride(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'seriesId', 'monthKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'seriesId', 'monthKey', 'status', 'amountOverride', 'descriptionOverride', 'skipped', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidId(data.seriesId)
+        && isValidMonthKey(data.monthKey)
+        && (!('status' in data) || isValidStatus(data.status))
+        && (!('amountOverride' in data) || (data.amountOverride is number && data.amountOverride > 0 && data.amountOverride <= 10000000))
+        && (!('descriptionOverride' in data) || (data.descriptionOverride is string && data.descriptionOverride.size() >= 1 && data.descriptionOverride.size() <= 120))
+        && (!('skipped' in data) || data.skipped is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogProduct(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 100
+        && isValidSector(data.sector)
+        && data.lastPrice is number && data.lastPrice >= 0 && data.lastPrice <= 100000
+        && data.prevPrice is number && data.prevPrice >= 0 && data.prevPrice <= 100000
+        && isValidUnit(data.defaultUnit)
+        && (!('lastPurchasedAt' in data) || isValidDateStr(data.lastPurchasedAt))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCart(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'limitAmount', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'limitAmount', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.limitAmount is number && data.limitAmount >= 10 && data.limitAmount <= 1000000
+        && data.items is list && data.items.size() <= 150
+        && (
+          data.items.size() == 0
+          || (
+            data.items[0] is map
+            && data.items[0].keys().hasAll(['id', 'name', 'unit', 'price', 'qty', 'checked', 'wholesaleSaved'])
+            && data.items[0].name is string
+            && data.items[0].name.size() >= 1
+            && data.items[0].name.size() <= 100
+            && data.items[0].price is number
+            && data.items[0].qty is number
+            && data.items[0].checked is bool
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'monthKey', 'totalAmount', 'wholesaleSavings', 'itemCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'monthKey', 'totalAmount', 'wholesaleSavings', 'itemCount', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidDateStr(data.date)
+        && isValidMonthKey(data.monthKey)
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 10000000
+        && data.wholesaleSavings is number && data.wholesaleSavings >= 0 && data.wholesaleSavings <= 1000000
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['defaultCartLimit', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['categoryBudgets', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Single transactions
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && (
+            (!('sourcePurchaseId' in incoming()) && !('sourcePurchaseId' in existing()))
+            || ('sourcePurchaseId' in incoming() && 'sourcePurchaseId' in existing() && incoming().sourcePurchaseId == existing().sourcePurchaseId)
+          )
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && parentUserExists(userId);
+      }
+
+      // Recurring fixed & installment series
+      match /series/{seriesId} {
+        allow get: if isValidId(userId) && isValidId(seriesId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(seriesId)
+          && isValidSeries(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(seriesId)
+          && isValidSeries(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['endMonth', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(seriesId)
+          && parentUserExists(userId);
+      }
+
+      // Per-month overrides for recurring/installment series
+      match /seriesOverrides/{overrideId} {
+        allow get: if isValidId(userId) && isValidId(overrideId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(overrideId)
+          && isValidSeriesOverride(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && exists(/databases/$(database)/documents/users/$(userId)/series/$(incoming().seriesId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(overrideId)
+          && isValidSeriesOverride(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().seriesId == existing().seriesId
+          && incoming().monthKey == existing().monthKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['skipped', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amountOverride', 'descriptionOverride', 'skipped', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(overrideId)
+          && parentUserExists(userId);
+      }
+
+      // Canonical brandless product catalog
+      match /catalog/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidCatalogProduct(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidCatalogProduct(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastPrice', 'prevPrice', 'lastPurchasedAt', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'normalizedName', 'sector', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(productId)
+          && parentUserExists(userId);
+      }
+
+      // Active shopping cart
+      match /carts/{cartId} {
+        allow get: if isValidId(userId) && isValidId(cartId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartId)
+          && cartId == 'active'
+          && isValidCart(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartId)
+          && cartId == 'active'
+          && isValidCart(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['limitAmount', 'items', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(cartId)
+          && cartId == 'active'
+          && parentUserExists(userId);
+      }
+
+      // Immutable finalized purchase summaries
+      match /purchases/{purchaseId} {
+        allow get: if isValidId(userId) && isValidId(purchaseId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && isValidPurchase(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(purchaseId)
+          && parentUserExists(userId);
+      }
+    }
+  }
+}

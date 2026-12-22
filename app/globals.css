@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-emerald-accent: #10B981;
+  --color-amber-alert: #F59E0B;
+  --color-coral-expense: #EF4444;
+  --color-dark-primary: #4EDEA3;
+  --color-dark-on-primary: #003824;
+  --color-dark-primary-container: #10B981;
+  --color-dark-on-primary-container: #00422B;
+  --color-dark-secondary: #9ED2B5;
+  --color-dark-on-secondary: #013824;
+  --color-dark-secondary-container: #21523C;
+  --color-dark-on-secondary-container: #91C4A8;
+  --color-dark-tertiary: #FFB3AF;
+  --color-dark-on-tertiary: #650911;
+  --color-dark-tertiary-container: #FC7C78;
+  --color-dark-on-tertiary-container: #711419;
+  --color-dark-error: #FFB3AD;
+  --color-dark-on-error: #68000A;
+  --color-dark-error-container: #930013;
+  --color-dark-on-error-container: #FFDAD7;
+  --color-dark-warning: #FFB95F;
+  --color-dark-on-warning: #472A00;
+  --color-dark-warning-container: #653E00;
+  --color-dark-on-warning-container: #FFDDB8;
+  --color-dark-background: #0B1326;
+  --color-dark-on-background: #DAE2FD;
+  --color-dark-surface: #0B1326;
+  --color-dark-surface-dim: #0B1326;
+  --color-dark-surface-bright: #31394D;
+  --color-dark-surface-container-lowest: #060E20;
+  --color-dark-surface-container-low: #131B2E;
+  --color-dark-surface-container: #171F33;
+  --color-dark-surface-container-high: #222A3D;
+  --color-dark-surface-container-highest: #2D3449;
+  --color-dark-on-surface: #DAE2FD;
+  --color-dark-surface-variant: #3C4A42;
+  --color-dark-on-surface-variant: #BBCABF;
+  --color-dark-outline: #86948A;
+  --color-dark-outline-variant: #3C4A42;
+  --color-dark-inverse-surface: #DAE2FD;
+  --color-dark-inverse-on-surface: #283044;
+  --color-dark-inverse-primary: #006C49;
+  --color-dark-shadow: #000000;
+  --color-dark-scrim: #000000;
+
+  --font-display: var(--font-red-hat-text), "Red Hat Text", sans-serif;
+  --font-headline: var(--font-red-hat-text), "Red Hat Text", sans-serif;
+  --font-title: var(--font-red-hat-text), "Red Hat Text", sans-serif;
+  --font-body: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-label: var(--font-instrument-sans), "Instrument Sans", sans-serif;
+  --font-mono: var(--font-spline-sans-mono), "Spline Sans Mono", monospace;
+}
+
+@layer base {
+  html {
+    background-color: #0B1326;
+    color: #DAE2FD;
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: #0B1326;
+    color: #DAE2FD;
+    font-family: var(--font-body);
+    overflow-x: hidden;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Custom subtle scrollbars for dark glass UI */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B1326;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2D3449;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3C4A42;
+}
