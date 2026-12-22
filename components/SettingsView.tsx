@@ -17,14 +17,19 @@ import {
   ACCENT_COLORS,
   ACCENT_COLOR_LABELS,
   formatBRL,
+  getCurrentMonthKey,
   normalizeText,
   roundMoney,
   type AccentColor,
   type Category,
   type CreditCardRecord,
+  type FinancialSeriesRecord,
+  type SeriesOverrideRecord,
   type TagRecord,
+  type TransactionRecord,
   type UserProfile,
 } from '@/lib/domain';
+import { computeCardLimitUsage } from '@/lib/projection';
 import { BudgetModal } from './BudgetModal';
 
 export type SettingsSubTab = 'cards' | 'tags' | 'budget';
@@ -33,6 +38,9 @@ interface SettingsViewProps {
   profile: UserProfile;
   creditCards: CreditCardRecord[];
   tags: TagRecord[];
+  transactions: TransactionRecord[];
+  series: FinancialSeriesRecord[];
+  overrides: SeriesOverrideRecord[];
   subTab: SettingsSubTab;
   onChangeSubTab: (tab: SettingsSubTab) => void;
   onCreateCard: (payload: {
@@ -299,6 +307,9 @@ export function SettingsView({
   profile,
   creditCards,
   tags,
+  transactions,
+  series,
+  overrides,
   subTab,
   onChangeSubTab,
   onCreateCard,
@@ -478,75 +489,128 @@ export function SettingsView({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {creditCards.map((card) => (
-                  <article
-                    key={card.id}
-                    className="p-5 rounded-2xl bg-dark-surface-container/75 border border-dark-outline-variant/40 flex flex-col gap-4 relative overflow-hidden"
-                  >
-                    <div
-                      className="absolute top-0 inset-x-0 h-1"
-                      style={{ backgroundColor: card.color }}
-                    />
-                    <div className="flex items-start justify-between gap-3 pt-1">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: `${card.color}22`, color: card.color }}
-                        >
-                          <CreditCard className="w-5 h-5" strokeWidth={1.75} />
+                {creditCards.map((card) => {
+                  const usage = computeCardLimitUsage(
+                    card,
+                    getCurrentMonthKey(),
+                    transactions,
+                    series,
+                    overrides
+                  );
+                  return (
+                    <article
+                      key={card.id}
+                      className="p-5 rounded-2xl bg-dark-surface-container/75 border border-dark-outline-variant/40 flex flex-col gap-4 relative overflow-hidden"
+                    >
+                      <div
+                        className="absolute top-0 inset-x-0 h-1"
+                        style={{ backgroundColor: card.color }}
+                      />
+                      <div className="flex items-start justify-between gap-3 pt-1">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: `${card.color}22`, color: card.color }}
+                          >
+                            <CreditCard className="w-5 h-5" strokeWidth={1.75} />
+                          </div>
+                          <div className="min-w-0">
+                            <h2 className="font-headline text-base font-bold text-dark-on-surface truncate">
+                              {card.name}
+                            </h2>
+                            <p className="text-xs text-dark-on-surface-variant font-mono tabular-nums">
+                              {card.lastFour ? `Final •••• ${card.lastFour}` : 'Sem final informado'}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h2 className="font-headline text-base font-bold text-dark-on-surface truncate">
-                            {card.name}
-                          </h2>
-                          <p className="text-xs text-dark-on-surface-variant font-mono tabular-nums">
-                            {card.lastFour ? `Final •••• ${card.lastFour}` : 'Sem final informado'}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditCard(card)}
+                            aria-label={`Editar ${card.name}`}
+                            className="w-9 h-9 rounded-lg bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface"
+                          >
+                            <Pencil className="w-4 h-4" strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingCardId === card.id}
+                            onClick={() => void handleDeleteCard(card.id)}
+                            aria-label={`Excluir ${card.name}`}
+                            className="w-9 h-9 rounded-lg bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-coral-expense disabled:opacity-50"
+                          >
+                            <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-dark-outline-variant/25 text-xs">
+                        <div>
+                          <p className="text-dark-on-surface-variant">Fecha dia</p>
+                          <p className="font-mono text-sm font-semibold text-dark-on-surface tabular-nums">
+                            {String(card.closingDay).padStart(2, '0')}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-dark-on-surface-variant">Vence dia</p>
+                          <p className="font-mono text-sm font-semibold text-dark-on-surface tabular-nums">
+                            {String(card.dueDay).padStart(2, '0')}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-dark-on-surface-variant">Limite</p>
+                          <p className="font-mono text-sm font-semibold text-dark-primary tabular-nums truncate">
+                            {card.creditLimit > 0 ? formatBRL(card.creditLimit) : '—'}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditCard(card)}
-                          aria-label={`Editar ${card.name}`}
-                          className="w-9 h-9 rounded-lg bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-dark-on-surface"
-                        >
-                          <Pencil className="w-4 h-4" strokeWidth={1.75} />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingCardId === card.id}
-                          onClick={() => void handleDeleteCard(card.id)}
-                          aria-label={`Excluir ${card.name}`}
-                          className="w-9 h-9 rounded-lg bg-dark-surface-container-high/80 border border-dark-outline-variant/40 flex items-center justify-center text-dark-on-surface-variant hover:text-coral-expense disabled:opacity-50"
-                        >
-                          <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-dark-outline-variant/25 text-xs">
-                      <div>
-                        <p className="text-dark-on-surface-variant">Fecha dia</p>
-                        <p className="font-mono text-sm font-semibold text-dark-on-surface tabular-nums">
-                          {String(card.closingDay).padStart(2, '0')}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-dark-on-surface-variant">Vence dia</p>
-                        <p className="font-mono text-sm font-semibold text-dark-on-surface tabular-nums">
-                          {String(card.dueDay).padStart(2, '0')}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-dark-on-surface-variant">Limite</p>
-                        <p className="font-mono text-sm font-semibold text-dark-primary tabular-nums truncate">
-                          {card.creditLimit > 0 ? formatBRL(card.creditLimit) : '—'}
-                        </p>
-                      </div>
-                    </div>
-                  </article>
-                ))}
+                      {card.creditLimit > 0 && (
+                        <div className="flex flex-col gap-1.5 pt-2 border-t border-dark-outline-variant/25">
+                          <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                            <span className="text-dark-on-surface-variant">
+                              Usado:{' '}
+                              <strong className="font-mono text-dark-on-surface">
+                                {formatBRL(usage.usedLimit)}
+                              </strong>{' '}
+                              ({usage.limitPct}%)
+                            </span>
+                            <span
+                              className={`font-mono font-semibold ${
+                                usage.overLimitAmount > 0
+                                  ? 'text-coral-expense'
+                                  : 'text-dark-primary'
+                              }`}
+                            >
+                              {usage.overLimitAmount > 0
+                                ? `Estouro ${formatBRL(usage.overLimitAmount)}`
+                                : `Disp. ${formatBRL(usage.availableLimit)}`}
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-dark-surface-container-lowest overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-200"
+                              style={{
+                                width: `${Math.min(100, usage.limitPct)}%`,
+                                backgroundColor:
+                                  usage.limitPct >= 95
+                                    ? '#EF4444'
+                                    : usage.limitPct >= 80
+                                      ? '#F59E0B'
+                                      : card.color,
+                              }}
+                            />
+                          </div>
+                          {usage.futureInstallments > 0 && (
+                            <p className="text-[10px] text-dark-on-surface-variant tabular-nums">
+                              Inclui {formatBRL(usage.futureInstallments)} em parcelas futuras.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>

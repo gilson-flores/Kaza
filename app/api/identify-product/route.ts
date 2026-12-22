@@ -7,8 +7,9 @@ import firebaseConfig from '../../../firebase-applet-config.json';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
-const MAX_BASE64_LENGTH = 5_500_000; // ~4 MB decoded image max (client compresses to ~200-400 KB)
+const MAX_BASE64_LENGTH = 4_000_000; // ~3 MB decoded image max (safely under Vercel's 4.5 MB serverless body limit)
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_PER_MIN = 20;
 const RATE_HOUR_MS = 3_600_000;

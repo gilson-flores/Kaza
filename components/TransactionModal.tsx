@@ -7,6 +7,7 @@ import {
   buildDateForMonth,
   CATEGORIES,
   computeInvoiceMonth,
+  formatBRL,
   formatDayMonthBR,
   formatMonthShort,
   getTodayDateStr,
@@ -203,6 +204,18 @@ function TransactionModalForm({
           (Number(amountRaw.replace(',', '.')) || 0) / Math.max(2, Number(totalInstallments) || 2)
         )
       : null;
+
+  const previewInstallmentTotalCommitted =
+    mode === 'installment'
+      ? (() => {
+          const val = Number(amountRaw.replace(',', '.')) || 0;
+          const n = Math.max(2, Number(totalInstallments) || 2);
+          if (val <= 0) return 0;
+          return !editingEntry && installmentInputKind === 'total'
+            ? roundMoney(val)
+            : roundMoney(val * n);
+        })()
+      : 0;
 
   return (
     <motion.div
@@ -562,7 +575,10 @@ function TransactionModalForm({
                     <p className="text-[11px] text-dark-primary tabular-nums">
                       A 1ª cobrança entra na fatura de{' '}
                       <strong>{formatMonthShort(startMonth)}</strong> (vencimento dia{' '}
-                      {selectedCard.dueDay}).
+                      {selectedCard.dueDay})
+                      {mode === 'installment' && previewInstallmentTotalCommitted > 0
+                        ? ` · Consome ${formatBRL(previewInstallmentTotalCommitted)} do limite total do cartão.`
+                        : '.'}
                     </p>
                   )}
                 </>

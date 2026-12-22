@@ -19,6 +19,7 @@ import {
   formatBRL,
   formatDayMonthBR,
   formatMonthLabel,
+  roundMoney,
   shiftMonthKey,
   type Category,
   type CreditCardRecord,
@@ -43,6 +44,8 @@ interface FinancesViewProps {
   transactions: TransactionRecord[];
   series: FinancialSeriesRecord[];
   overrides: SeriesOverrideRecord[];
+  openInvoiceCardId?: string | null;
+  onChangeOpenInvoiceCardId?: (cardId: string | null) => void;
   onNewTransaction: () => void;
   onEditEntry: (entry: ResolvedEntry) => void;
   onTogglePaid: (entry: ResolvedEntry) => Promise<void>;
@@ -63,6 +66,8 @@ export function FinancesView({
   transactions,
   series,
   overrides,
+  openInvoiceCardId,
+  onChangeOpenInvoiceCardId,
   onNewTransaction,
   onEditEntry,
   onTogglePaid,
@@ -74,12 +79,19 @@ export function FinancesView({
   const [typeFilter, setTypeFilter] = useState<'Todas' | 'Receita' | 'Despesa'>('Todas');
   const [categoryFilter, setCategoryFilter] = useState<'Todas' | Category>('Todas');
   const [statusFilter, setStatusFilter] = useState<'Todos' | 'Pago' | 'Pendente'>('Todos');
-  const [cardFilter, setCardFilter] = useState<string>('Todos');
+  const [localInvoiceCardId, setLocalInvoiceCardId] = useState<string | null>(null);
   const [tagFilter, setTagFilter] = useState<string>('Todas');
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ResolvedEntry | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [payingCardId, setPayingCardId] = useState<string | null>(null);
+
+  const activeInvoiceCardId =
+    openInvoiceCardId !== undefined ? openInvoiceCardId : localInvoiceCardId;
+  const setActiveInvoiceCardId = (next: string | null) => {
+    if (onChangeOpenInvoiceCardId) onChangeOpenInvoiceCardId(next);
+    else setLocalInvoiceCardId(next);
+  };
 
   const monthEntries = useMemo(
     () => resolveMonthEntries(selectedMonth, transactions, series, overrides),
@@ -87,29 +99,97 @@ export function FinancesView({
   );
 
   const cardInvoices = useMemo(
-    () => computeCardInvoices(selectedMonth, creditCards, monthEntries),
-    [selectedMonth, creditCards, monthEntries]
+    () =>
+      computeCardInvoices(
+        selectedMonth,
+        creditCards,
+        monthEntries,
+        transactions,
+        series,
+        overrides
+      ),
+    [selectedMonth, creditCards, monthEntries, transactions, series, overrides]
   );
 
   const cardMap = useMemo(() => new Map(creditCards.map((c) => [c.id, c])), [creditCards]);
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
+  const effectiveInvoiceCardId =
+    activeInvoiceCardId && cardMap.has(activeInvoiceCardId) ? activeInvoiceCardId : null;
+  const activeInvoice = effectiveInvoiceCardId
+    ? cardInvoices.find((inv) => inv.card.id === effectiveInvoiceCardId) ?? null
+    : null;
+
+  const monthInvoicesTotal = useMemo(
+    () => roundMoney(cardInvoices.reduce((sum, inv) => sum + inv.totalAmount, 0)),
+    [cardInvoices]
+  );
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return monthEntries.filter((entry) => {
-      if (typeFilter !== 'Todas' && entry.type !== typeFilter) return false;
+      // Credit card entries belonging to active cards ONLY appear when the user opens that card's invoice.
+      const belongsToActiveCard = Boolean(entry.creditCardId && cardMap.has(entry.creditCardId));
+      if (effectiveInvoiceCardId) {
+        if (entry.creditCardId !== effectiveInvoiceCardId) return false;
+      } else {
+        if (belongsToActiveCard) return false;
+      }
+
+      if (!effectiveInvoiceCardId && typeFilter !== 'Todas' && entry.type !== typeFilter) {
+        return false;
+      }
       if (categoryFilter !== 'Todas' && entry.category !== categoryFilter) return false;
       if (statusFilter !== 'Todos' && entry.status !== statusFilter) return false;
-      if (cardFilter !== 'Todos' && entry.creditCardId !== cardFilter) return false;
       if (tagFilter !== 'Todas' && !(entry.tagIds ?? []).includes(tagFilter)) return false;
-      if (q && !entry.description.toLowerCase().includes(q) && !entry.category.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !entry.description.toLowerCase().includes(q) &&
+        !entry.category.toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
     });
-  }, [monthEntries, typeFilter, categoryFilter, statusFilter, cardFilter, tagFilter, searchQuery]);
+  }, [
+    monthEntries,
+    cardMap,
+    effectiveInvoiceCardId,
+    typeFilter,
+    categoryFilter,
+    statusFilter,
+    tagFilter,
+    searchQuery,
+  ]);
 
   const summary = useMemo(() => computeMonthTotals(filtered), [filtered]);
+  const hasNarrowFilter =
+    categoryFilter !== 'Todas' ||
+    tagFilter !== 'Todas' ||
+    statusFilter !== 'Todos' ||
+    searchQuery.trim().length > 0;
+  const includeInvoicesInStrip =
+    !effectiveInvoiceCardId && !hasNarrowFilter && typeFilter !== 'Receita';
+  const stripExpense = includeInvoicesInStrip
+    ? roundMoney(summary.expense + monthInvoicesTotal)
+    : summary.expense;
+  const stripBalance = includeInvoicesInStrip
+    ? roundMoney(summary.income - stripExpense)
+    : summary.balance;
+  const invoiceFilteredPaid = useMemo(
+    () =>
+      roundMoney(
+        filtered.filter((e) => e.status === 'Pago').reduce((sum, e) => sum + e.amount, 0)
+      ),
+    [filtered]
+  );
+  const invoiceFilteredPending = useMemo(
+    () =>
+      roundMoney(
+        filtered.filter((e) => e.status !== 'Pago').reduce((sum, e) => sum + e.amount, 0)
+      ),
+    [filtered]
+  );
 
   const handlePayInvoiceClick = async (inv: CreditCardInvoiceSummary) => {
     setPayingCardId(inv.card.id);
@@ -232,7 +312,7 @@ export function FinancesView({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {cardInvoices.map((inv) => {
-                const isSelected = cardFilter === inv.card.id;
+                const isSelected = effectiveInvoiceCardId === inv.card.id;
                 const pctClamped = Math.min(100, inv.limitPct);
                 return (
                   <article
@@ -249,7 +329,7 @@ export function FinancesView({
                       <button
                         type="button"
                         onClick={() =>
-                          setCardFilter((prev) => (prev === inv.card.id ? 'Todos' : inv.card.id))
+                          setActiveInvoiceCardId(isSelected ? null : inv.card.id)
                         }
                         className="text-left min-w-0 flex-1"
                       >
@@ -287,40 +367,81 @@ export function FinancesView({
 
                     <div className="flex items-end justify-between gap-2">
                       <div>
+                        <p className="text-[11px] text-dark-on-surface-variant">Fatura do mês</p>
                         <p className="font-mono text-base font-bold text-dark-on-surface tabular-nums">
                           {formatBRL(inv.totalAmount)}
                         </p>
                         <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
-                          {inv.entryCount} {inv.entryCount === 1 ? 'compra' : 'compras'}
-                          {inv.card.creditLimit > 0 ? ` · ${inv.limitPct}% do limite` : ''}
+                          {inv.entryCount} {inv.entryCount === 1 ? 'lançamento' : 'lançamentos'}
                         </p>
                       </div>
-                      {inv.pendingAmount > 0 && (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          disabled={payingCardId === inv.card.id}
-                          onClick={() => void handlePayInvoiceClick(inv)}
-                          className="min-h-[34px] px-3 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/35 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors disabled:opacity-50 whitespace-nowrap"
+                          onClick={() =>
+                            setActiveInvoiceCardId(isSelected ? null : inv.card.id)
+                          }
+                          className={`min-h-[34px] px-3 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap ${
+                            isSelected
+                              ? 'bg-emerald-accent border-emerald-accent text-dark-on-primary'
+                              : 'bg-dark-surface-container-lowest border-dark-outline-variant/50 text-dark-on-surface hover:border-emerald-accent'
+                          }`}
                         >
-                          {payingCardId === inv.card.id ? 'Pagando...' : 'Pagar fatura'}
+                          {isSelected ? 'Ocultar fatura' : 'Ver fatura'}
                         </button>
-                      )}
+                        {inv.pendingAmount > 0 && (
+                          <button
+                            type="button"
+                            disabled={payingCardId === inv.card.id}
+                            onClick={() => void handlePayInvoiceClick(inv)}
+                            className="min-h-[34px] px-3 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/35 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {payingCardId === inv.card.id ? 'Pagando...' : 'Pagar fatura'}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {inv.card.creditLimit > 0 && (
-                      <div className="w-full h-1.5 rounded-full bg-dark-surface-container-lowest overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-200"
-                          style={{
-                            width: `${pctClamped}%`,
-                            backgroundColor:
-                              inv.limitPct >= 95
-                                ? '#EF4444'
-                                : inv.limitPct >= 80
-                                  ? '#F59E0B'
-                                  : inv.card.color,
-                          }}
-                        />
+                      <div className="flex flex-col gap-1.5 pt-2 border-t border-dark-outline-variant/25">
+                        <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                          <span className="text-dark-on-surface-variant">
+                            Limite usado:{' '}
+                            <strong className="text-dark-on-surface font-mono">
+                              {formatBRL(inv.usedLimit)}
+                            </strong>{' '}
+                            ({inv.limitPct}%)
+                          </span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              inv.overLimitAmount > 0 ? 'text-coral-expense' : 'text-dark-primary'
+                            }`}
+                          >
+                            {inv.overLimitAmount > 0
+                              ? `Estouro ${formatBRL(inv.overLimitAmount)}`
+                              : `Disp. ${formatBRL(inv.availableLimit)}`}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-dark-surface-container-lowest overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-200"
+                            style={{
+                              width: `${pctClamped}%`,
+                              backgroundColor:
+                                inv.limitPct >= 95
+                                  ? '#EF4444'
+                                  : inv.limitPct >= 80
+                                    ? '#F59E0B'
+                                    : inv.card.color,
+                            }}
+                          />
+                        </div>
+                        {inv.futureInstallments > 0 && (
+                          <p className="text-[10px] text-dark-on-surface-variant tabular-nums">
+                            Inclui {formatBRL(inv.futureInstallments)} em parcelas futuras
+                            consumindo limite.
+                          </p>
+                        )}
                       </div>
                     )}
                   </article>
@@ -386,63 +507,117 @@ export function FinancesView({
           </select>
         </section>
 
-        {cardFilter !== 'Todos' && (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-dark-surface-container/60 border border-emerald-accent/30 text-xs">
-            <span className="text-dark-on-surface">
-              Filtrando compras do cartão:{' '}
-              <strong>{cardMap.get(cardFilter)?.name ?? 'Cartão'}</strong>
-            </span>
+        {activeInvoice ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-dark-surface-container/75 border border-emerald-accent/40 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: activeInvoice.card.color }}
+              />
+              <span className="text-dark-on-surface">
+                Exibindo fatura de <strong>{activeInvoice.card.name}</strong> ·{' '}
+                {formatMonthLabel(selectedMonth)} (vence{' '}
+                {formatDayMonthBR(activeInvoice.dueDate)})
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => setCardFilter('Todos')}
-              className="text-dark-primary font-semibold hover:underline"
+              onClick={() => setActiveInvoiceCardId(null)}
+              className="text-dark-primary font-semibold hover:underline whitespace-nowrap"
             >
-              Limpar filtro
+              Fechar fatura
             </button>
           </div>
+        ) : (
+          creditCards.length > 0 && (
+            <p className="text-[11px] text-dark-on-surface-variant px-1">
+              Lançamentos de cartão ficam agrupados nas faturas acima — toque em{' '}
+              <strong className="text-dark-on-surface">Ver fatura</strong> para abri-los.
+            </p>
+          )
         )}
 
         {/* Filtered Totals Strip */}
-        <section className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-dark-surface-container/60 border border-dark-outline-variant/30 text-xs">
-          <div>
-            <p className="text-dark-on-surface-variant">Receitas filtradas</p>
-            <p className="font-mono text-sm font-semibold text-emerald-accent tabular-nums mt-0.5">
-              {formatBRL(summary.income)}
-            </p>
-          </div>
-          <div>
-            <p className="text-dark-on-surface-variant">Despesas filtradas</p>
-            <p className="font-mono text-sm font-semibold text-coral-expense tabular-nums mt-0.5">
-              {formatBRL(summary.expense)}
-            </p>
-          </div>
-          <div>
-            <p className="text-dark-on-surface-variant">Saldo filtrado</p>
-            <p
-              className={`font-mono text-sm font-semibold tabular-nums mt-0.5 ${
-                summary.balance >= 0 ? 'text-dark-on-surface' : 'text-coral-expense'
-              }`}
-            >
-              {formatBRL(summary.balance)}
-            </p>
-          </div>
-        </section>
+        {activeInvoice ? (
+          <section className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-dark-surface-container/60 border border-dark-outline-variant/30 text-xs">
+            <div>
+              <p className="text-dark-on-surface-variant">Total da fatura</p>
+              <p className="font-mono text-sm font-semibold text-coral-expense tabular-nums mt-0.5">
+                {formatBRL(summary.expense)}
+              </p>
+            </div>
+            <div>
+              <p className="text-dark-on-surface-variant">Pago</p>
+              <p className="font-mono text-sm font-semibold text-emerald-accent tabular-nums mt-0.5">
+                {formatBRL(invoiceFilteredPaid)}
+              </p>
+            </div>
+            <div>
+              <p className="text-dark-on-surface-variant">Em aberto</p>
+              <p className="font-mono text-sm font-semibold text-dark-warning tabular-nums mt-0.5">
+                {formatBRL(invoiceFilteredPending)}
+              </p>
+            </div>
+          </section>
+        ) : (
+          <section className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-dark-surface-container/60 border border-dark-outline-variant/30 text-xs">
+            <div>
+              <p className="text-dark-on-surface-variant">Receitas</p>
+              <p className="font-mono text-sm font-semibold text-emerald-accent tabular-nums mt-0.5">
+                {formatBRL(summary.income)}
+              </p>
+            </div>
+            <div>
+              <p className="text-dark-on-surface-variant">
+                {includeInvoicesInStrip ? 'Despesas (c/ faturas)' : 'Despesas diretas'}
+              </p>
+              <p className="font-mono text-sm font-semibold text-coral-expense tabular-nums mt-0.5">
+                {formatBRL(stripExpense)}
+              </p>
+              {includeInvoicesInStrip && monthInvoicesTotal > 0 && (
+                <p className="text-[10px] text-dark-on-surface-variant tabular-nums mt-0.5">
+                  Inclui {formatBRL(monthInvoicesTotal)} em faturas
+                </p>
+              )}
+            </div>
+            <div>
+              <p className="text-dark-on-surface-variant">
+                {includeInvoicesInStrip ? 'Saldo do mês' : 'Saldo filtrado'}
+              </p>
+              <p
+                className={`font-mono text-sm font-semibold tabular-nums mt-0.5 ${
+                  stripBalance >= 0 ? 'text-dark-on-surface' : 'text-coral-expense'
+                }`}
+              >
+                {formatBRL(stripBalance)}
+              </p>
+            </div>
+          </section>
+        )}
 
         {/* Transaction list */}
         <section aria-label="Lista de lançamentos">
           {filtered.length === 0 ? (
             <div className="p-10 rounded-2xl bg-dark-surface-container/60 border border-dashed border-dark-outline-variant/40 flex flex-col items-center text-center gap-3">
               <p className="text-sm font-semibold text-dark-on-surface">
-                {monthEntries.length === 0
-                  ? `Nenhum lançamento em ${formatMonthLabel(selectedMonth)}`
-                  : 'Nenhum lançamento corresponde aos filtros atuais'}
+                {activeInvoice
+                  ? `Nenhum lançamento na fatura de ${activeInvoice.card.name} em ${formatMonthLabel(selectedMonth)}`
+                  : monthEntries.length === 0
+                    ? `Nenhum lançamento em ${formatMonthLabel(selectedMonth)}`
+                    : !hasNarrowFilter && monthInvoicesTotal > 0
+                      ? 'Nenhum lançamento fora do cartão neste mês'
+                      : 'Nenhum lançamento corresponde aos filtros atuais'}
               </p>
               <p className="text-xs text-dark-on-surface-variant max-w-sm">
-                {monthEntries.length === 0
-                  ? 'Cadastre receitas, despesas únicas, contas fixas mensais ou parcelamentos para começar.'
-                  : 'Ajuste os filtros de tipo, categoria, status ou busca.'}
+                {activeInvoice
+                  ? 'As compras lançadas neste cartão que vencerem neste mês aparecerão aqui.'
+                  : !hasNarrowFilter && monthInvoicesTotal > 0
+                    ? 'As compras no cartão estão reunidas nas faturas acima. Toque em "Ver fatura" para consultar os detalhes.'
+                    : monthEntries.length === 0
+                      ? 'Cadastre receitas, despesas únicas, contas fixas mensais ou parcelamentos para começar.'
+                      : 'Ajuste os filtros de tipo, categoria, status ou busca.'}
               </p>
-              {monthEntries.length === 0 && (
+              {!activeInvoice && monthEntries.length === 0 && (
                 <button
                   type="button"
                   onClick={onNewTransaction}

@@ -126,6 +126,7 @@ function WorkspaceContent() {
 
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ResolvedEntry | null>(null);
+  const [openInvoiceCardId, setOpenInvoiceCardId] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -863,13 +864,21 @@ function WorkspaceContent() {
           series={series}
           overrides={overrides}
           onGoToCalculator={() => setActiveTab('calculator')}
-          onGoToFinances={() => setActiveTab('finances')}
+          onGoToFinances={() => {
+            setOpenInvoiceCardId(null);
+            setActiveTab('finances');
+          }}
+          onOpenCardInvoice={(cardId) => {
+            setOpenInvoiceCardId(cardId);
+            setActiveTab('finances');
+          }}
           onGoToCardSettings={() => {
             setSettingsSubTab('cards');
             setActiveTab('settings');
           }}
           onNewTransaction={handleOpenNewTx}
           onTogglePaid={handleTogglePaid}
+          onPayInvoice={handlePayInvoice}
           onSaveBudgets={handleSaveBudgets}
         />
       )}
@@ -883,6 +892,8 @@ function WorkspaceContent() {
           transactions={transactions}
           series={series}
           overrides={overrides}
+          openInvoiceCardId={openInvoiceCardId}
+          onChangeOpenInvoiceCardId={setOpenInvoiceCardId}
           onNewTransaction={handleOpenNewTx}
           onEditEntry={handleOpenEditTx}
           onTogglePaid={handleTogglePaid}
@@ -944,6 +955,9 @@ function WorkspaceContent() {
           profile={profile}
           creditCards={creditCards}
           tags={tags}
+          transactions={transactions}
+          series={series}
+          overrides={overrides}
           subTab={settingsSubTab}
           onChangeSubTab={setSettingsSubTab}
           onCreateCard={handleCreateCard}

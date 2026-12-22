@@ -137,6 +137,92 @@ export function resolveMonthEntries(
   return entries;
 }
 
+export interface CreditCardLimitUsage {
+  usedLimit: number;
+  availableLimit: number;
+  overLimitAmount: number;
+  limitPct: number;
+  futureInstallments: number;
+}
+
+/**
+ * Computes real credit card limit consumption:
+ * - All unpaid single credit card expenses across all months (including post-closing purchases).
+ * - ALL unpaid installments of installment plans linked to the card (full remaining commitment,
+ *   not just the current month's slice).
+ * - Unpaid fixed recurring series billed on the card in `referenceMonthKey`.
+ */
+export function computeCardLimitUsage(
+  card: CreditCardRecord,
+  referenceMonthKey: string,
+  transactions: TransactionRecord[],
+  seriesList: FinancialSeriesRecord[],
+  overrides: SeriesOverrideRecord[]
+): CreditCardLimitUsage {
+  const overrideByKey = new Map<string, SeriesOverrideRecord>();
+  for (const ov of overrides) {
+    overrideByKey.set(`${ov.seriesId}__${ov.monthKey}`, ov);
+  }
+
+  let usedLimit = 0;
+  let futureInstallments = 0;
+
+  for (const tx of transactions) {
+    if (tx.type !== 'Despesa' || tx.creditCardId !== card.id) continue;
+    if (tx.status !== 'Pago') {
+      usedLimit += roundMoney(tx.amount);
+    }
+  }
+
+  for (const s of seriesList) {
+    if (s.type !== 'Despesa' || s.creditCardId !== card.id) continue;
+
+    if (s.kind === 'installment') {
+      const total = s.totalInstallments ?? 2;
+      for (let k = 0; k < total; k += 1) {
+        const mk = shiftMonthKey(s.startMonth, k);
+        if (s.endMonth && diffMonths(mk, s.endMonth) < 0) break;
+        const ov = overrideByKey.get(`${s.id}__${mk}`);
+        if (ov?.skipped) continue;
+        const status: TxStatus = ov?.status ?? 'Pendente';
+        if (status !== 'Pago') {
+          const amt = roundMoney(ov?.amountOverride ?? s.amount);
+          usedLimit += amt;
+          if (diffMonths(referenceMonthKey, mk) > 0) {
+            futureInstallments += amt;
+          }
+        }
+      }
+    } else {
+      const offset = diffMonths(s.startMonth, referenceMonthKey);
+      if (offset >= 0 && (!s.endMonth || diffMonths(referenceMonthKey, s.endMonth) >= 0)) {
+        const ov = overrideByKey.get(`${s.id}__${referenceMonthKey}`);
+        if (!ov?.skipped && (ov?.status ?? 'Pendente') !== 'Pago') {
+          usedLimit += roundMoney(ov?.amountOverride ?? s.amount);
+        }
+      }
+    }
+  }
+
+  const rUsed = roundMoney(usedLimit);
+  const rFuture = roundMoney(futureInstallments);
+  const rAvailable =
+    card.creditLimit > 0 ? roundMoney(Math.max(0, card.creditLimit - rUsed)) : 0;
+  const rOver =
+    card.creditLimit > 0 && rUsed > card.creditLimit
+      ? roundMoney(rUsed - card.creditLimit)
+      : 0;
+  const limitPct = card.creditLimit > 0 ? Math.round((rUsed / card.creditLimit) * 100) : 0;
+
+  return {
+    usedLimit: rUsed,
+    availableLimit: rAvailable,
+    overLimitAmount: rOver,
+    limitPct,
+    futureInstallments: rFuture,
+  };
+}
+
 export interface CreditCardInvoiceSummary {
   card: CreditCardRecord;
   invoiceMonth: string;
@@ -146,6 +232,10 @@ export interface CreditCardInvoiceSummary {
   pendingAmount: number;
   paidAmount: number;
   entryCount: number;
+  usedLimit: number;
+  availableLimit: number;
+  overLimitAmount: number;
+  futureInstallments: number;
   limitPct: number;
   status: 'empty' | 'paid' | 'partial' | 'open';
   entries: ResolvedEntry[];
@@ -154,7 +244,10 @@ export interface CreditCardInvoiceSummary {
 export function computeCardInvoices(
   monthKey: string,
   cards: CreditCardRecord[],
-  monthEntries: ResolvedEntry[]
+  monthEntries: ResolvedEntry[],
+  transactions: TransactionRecord[] = [],
+  seriesList: FinancialSeriesRecord[] = [],
+  overrides: SeriesOverrideRecord[] = []
 ): CreditCardInvoiceSummary[] {
   return cards.map((card) => {
     const entries = monthEntries.filter(
@@ -171,7 +264,14 @@ export function computeCardInvoices(
     const rTotal = roundMoney(totalAmount);
     const rPending = roundMoney(pendingAmount);
     const rPaid = roundMoney(paidAmount);
-    const limitPct = card.creditLimit > 0 ? Math.round((rTotal / card.creditLimit) * 100) : 0;
+
+    const limitUsage = computeCardLimitUsage(
+      card,
+      monthKey,
+      transactions,
+      seriesList,
+      overrides
+    );
 
     let status: CreditCardInvoiceSummary['status'] = 'empty';
     if (entries.length > 0) {
@@ -189,7 +289,11 @@ export function computeCardInvoices(
       pendingAmount: rPending,
       paidAmount: rPaid,
       entryCount: entries.length,
-      limitPct,
+      usedLimit: limitUsage.usedLimit,
+      availableLimit: limitUsage.availableLimit,
+      overLimitAmount: limitUsage.overLimitAmount,
+      futureInstallments: limitUsage.futureInstallments,
+      limitPct: limitUsage.limitPct,
       status,
       entries,
     };
@@ -436,4 +540,35 @@ export function findNextDueEntry(entries: ResolvedEntry[]): ResolvedEntry | null
     .filter((e) => e.type === 'Despesa' && e.status === 'Pendente')
     .sort((a, b) => a.date.localeCompare(b.date));
   return pending[0] ?? null;
+}
+
+export type NextDueItem =
+  | { kind: 'entry'; date: string; entry: ResolvedEntry }
+  | { kind: 'invoice'; date: string; invoice: CreditCardInvoiceSummary };
+
+/**
+ * Finds the next pending bill without exposing individual credit card purchases:
+ * active card charges are represented exclusively by their consolidated invoice.
+ */
+export function findNextDueItem(
+  entries: ResolvedEntry[],
+  cardInvoices: CreditCardInvoiceSummary[]
+): NextDueItem | null {
+  const activeCardIds = new Set(cardInvoices.map((inv) => inv.card.id));
+  const candidates: NextDueItem[] = [];
+
+  for (const e of entries) {
+    if (e.type !== 'Despesa' || e.status !== 'Pendente') continue;
+    if (e.creditCardId && activeCardIds.has(e.creditCardId)) continue;
+    candidates.push({ kind: 'entry', date: e.date, entry: e });
+  }
+
+  for (const inv of cardInvoices) {
+    if (inv.pendingAmount > 0) {
+      candidates.push({ kind: 'invoice', date: inv.dueDate, invoice: inv });
+    }
+  }
+
+  candidates.sort((a, b) => a.date.localeCompare(b.date));
+  return candidates[0] ?? null;
 }

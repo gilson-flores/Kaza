@@ -35,8 +35,9 @@ import {
   computeFutureProjection,
   computeInstallmentCommitments,
   computeMonthTotals,
-  findNextDueEntry,
+  findNextDueItem,
   resolveMonthEntries,
+  type CreditCardInvoiceSummary,
   type ResolvedEntry,
 } from '@/lib/projection';
 import { OverviewCharts } from './OverviewCharts';
@@ -52,9 +53,11 @@ interface OverviewViewProps {
   overrides: SeriesOverrideRecord[];
   onGoToCalculator: () => void;
   onGoToFinances: () => void;
+  onOpenCardInvoice: (cardId: string) => void;
   onGoToCardSettings: () => void;
   onNewTransaction: () => void;
   onTogglePaid: (entry: ResolvedEntry) => Promise<void>;
+  onPayInvoice: (invoice: CreditCardInvoiceSummary) => Promise<void>;
   onSaveBudgets: (payload: {
     monthlyBudget: number;
     categoryBudgets: Partial<Record<Category, number>>;
@@ -71,9 +74,11 @@ export function OverviewView({
   overrides,
   onGoToCalculator,
   onGoToFinances,
+  onOpenCardInvoice,
   onGoToCardSettings,
   onNewTransaction,
   onTogglePaid,
+  onPayInvoice,
   onSaveBudgets,
 }: OverviewViewProps) {
   const [cashflowWindow, setCashflowWindow] = useState<6 | 12>(6);
@@ -88,8 +93,16 @@ export function OverviewView({
   const totals = useMemo(() => computeMonthTotals(monthEntries), [monthEntries]);
 
   const cardInvoices = useMemo(
-    () => computeCardInvoices(selectedMonth, creditCards, monthEntries),
-    [selectedMonth, creditCards, monthEntries]
+    () =>
+      computeCardInvoices(
+        selectedMonth,
+        creditCards,
+        monthEntries,
+        transactions,
+        series,
+        overrides
+      ),
+    [selectedMonth, creditCards, monthEntries, transactions, series, overrides]
   );
 
   const cashflowData = useMemo(
@@ -112,8 +125,19 @@ export function OverviewView({
     [selectedMonth, series, overrides]
   );
 
-  const nextDue = useMemo(() => findNextDueEntry(monthEntries), [monthEntries]);
-  const recentFive = monthEntries.slice(0, 5);
+  const nextDue = useMemo(
+    () => findNextDueItem(monthEntries, cardInvoices),
+    [monthEntries, cardInvoices]
+  );
+
+  const activeCardIds = useMemo(() => new Set(creditCards.map((c) => c.id)), [creditCards]);
+  const recentFive = useMemo(
+    () =>
+      monthEntries
+        .filter((e) => !(e.creditCardId && activeCardIds.has(e.creditCardId)))
+        .slice(0, 5),
+    [monthEntries, activeCardIds]
+  );
 
   const budget = profile.monthlyBudget;
   const budgetPct = budget > 0 ? Math.round((totals.expense / budget) * 100) : 0;
@@ -377,16 +401,21 @@ export function OverviewView({
                 <button
                   key={inv.card.id}
                   type="button"
-                  onClick={onGoToFinances}
-                  className="text-left p-3 rounded-xl bg-dark-surface-container-low/80 border border-dark-outline-variant/30 hover:border-emerald-accent/40 transition-colors flex flex-col gap-1"
+                  onClick={() => onOpenCardInvoice(inv.card.id)}
+                  className="text-left p-3 rounded-xl bg-dark-surface-container-low/80 border border-dark-outline-variant/30 hover:border-emerald-accent/40 transition-colors flex flex-col gap-1.5"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: inv.card.color }}
-                    />
-                    <span className="text-xs font-semibold text-dark-on-surface truncate">
-                      {inv.card.name}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: inv.card.color }}
+                      />
+                      <span className="text-xs font-semibold text-dark-on-surface truncate">
+                        {inv.card.name}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-dark-primary shrink-0">
+                      Ver fatura
                     </span>
                   </div>
                   <p className="font-mono text-sm font-bold text-dark-on-surface tabular-nums">
@@ -402,6 +431,29 @@ export function OverviewView({
                           ? 'Parcial'
                           : 'Aberta'}
                   </p>
+                  {inv.card.creditLimit > 0 && (
+                    <div className="flex flex-col gap-1 pt-1">
+                      <div className="w-full h-1 rounded-full bg-dark-surface-container-lowest overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(100, inv.limitPct)}%`,
+                            backgroundColor:
+                              inv.limitPct >= 95
+                                ? '#EF4444'
+                                : inv.limitPct >= 80
+                                  ? '#F59E0B'
+                                  : inv.card.color,
+                          }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-dark-on-surface-variant tabular-nums">
+                        {inv.overLimitAmount > 0
+                          ? `Limite estourado em ${formatBRL(inv.overLimitAmount)}`
+                          : `Disp. ${formatBRL(inv.availableLimit)} (${inv.limitPct}% usado)`}
+                      </p>
+                    </div>
+                  )}
                 </button>
               ))}
             </div>
@@ -451,7 +503,9 @@ export function OverviewView({
                 </p>
                 {nextDue ? (
                   <p className="font-headline text-base font-semibold text-dark-on-surface truncate">
-                    {nextDue.description}
+                    {nextDue.kind === 'invoice'
+                      ? `Fatura ${nextDue.invoice.card.name}`
+                      : nextDue.entry.description}
                   </p>
                 ) : (
                   <p className="text-sm text-dark-on-surface-variant">
@@ -464,19 +518,39 @@ export function OverviewView({
             {nextDue && (
               <div className="flex items-center justify-between gap-3 pt-3 border-t border-dark-outline-variant/30">
                 <div className="text-xs text-dark-on-surface-variant tabular-nums">
-                  {formatDayMonthBR(nextDue.date)} · {nextDue.category}
-                  {nextDue.installmentLabel ? ` · ${nextDue.installmentLabel}` : ''}
+                  {nextDue.kind === 'invoice' ? (
+                    <>
+                      {formatDayMonthBR(nextDue.invoice.dueDate)} · Cartão de Crédito ·{' '}
+                      {nextDue.invoice.entryCount}{' '}
+                      {nextDue.invoice.entryCount === 1 ? 'lançamento' : 'lançamentos'}
+                    </>
+                  ) : (
+                    <>
+                      {formatDayMonthBR(nextDue.entry.date)} · {nextDue.entry.category}
+                      {nextDue.entry.installmentLabel
+                        ? ` · ${nextDue.entry.installmentLabel}`
+                        : ''}
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="font-headline text-base font-bold text-dark-on-surface tabular-nums">
-                    {formatBRL(nextDue.amount)}
+                    {formatBRL(
+                      nextDue.kind === 'invoice'
+                        ? nextDue.invoice.pendingAmount
+                        : nextDue.entry.amount
+                    )}
                   </span>
                   <button
                     type="button"
-                    onClick={() => void onTogglePaid(nextDue)}
+                    onClick={() =>
+                      void (nextDue.kind === 'invoice'
+                        ? onPayInvoice(nextDue.invoice)
+                        : onTogglePaid(nextDue.entry))
+                    }
                     className="min-h-[36px] px-3.5 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/30 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors whitespace-nowrap"
                   >
-                    Marcar pago
+                    {nextDue.kind === 'invoice' ? 'Pagar fatura' : 'Marcar pago'}
                   </button>
                 </div>
               </div>

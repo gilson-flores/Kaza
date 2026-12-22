@@ -32,7 +32,7 @@ export interface CompressedPhoto {
 const PACKAGING_MAX_DIMENSION = 768;
 const SCALE_LABEL_MAX_DIMENSION = 960;
 const JPEG_QUALITY = 0.75;
-const MAX_OUTPUT_BASE64 = 4_800_000;
+const MAX_OUTPUT_BASE64 = 3_800_000;
 
 function encodeCanvasToJpeg(canvas: HTMLCanvasElement, quality: number): CompressedPhoto {
   const dataUrl = canvas.toDataURL('image/jpeg', quality);
