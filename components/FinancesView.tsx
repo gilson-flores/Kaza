@@ -12,6 +12,8 @@ import {
   X,
   CreditCard,
   Settings2,
+  Loader2,
+  Layers,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -47,6 +49,14 @@ interface FinancesViewProps {
   openInvoiceCardId?: string | null;
   onChangeOpenInvoiceCardId?: (cardId: string | null) => void;
   onNewTransaction: () => void;
+  onNewCardInstallment: (cardId: string) => void;
+  onSaveCardSpotBatch: (payload: {
+    card: CreditCardRecord;
+    invoiceMonth: string;
+    closingDate: string;
+    amount: number;
+    existingEntry?: ResolvedEntry;
+  }) => Promise<void>;
   onEditEntry: (entry: ResolvedEntry) => void;
   onTogglePaid: (entry: ResolvedEntry) => Promise<void>;
   onPayInvoice: (invoice: CreditCardInvoiceSummary) => Promise<void>;
@@ -56,6 +66,193 @@ interface FinancesViewProps {
     entry: ResolvedEntry,
     action: 'skip-month' | 'end-series' | 'delete-all'
   ) => Promise<void>;
+}
+
+function CardSpotBatchModal({
+  invoice,
+  onClose,
+  onSave,
+}: {
+  invoice: CreditCardInvoiceSummary;
+  onClose: () => void;
+  onSave: (amount: number) => Promise<void>;
+}) {
+  const otherSpotAmount = roundMoney(
+    Math.max(0, invoice.spotAmount - (invoice.spotBatchEntry?.amount ?? 0))
+  );
+  const baseCommitted = roundMoney(invoice.installmentAmount + otherSpotAmount);
+  const [inputMode, setInputMode] = useState<'spot' | 'invoiceTotal'>('spot');
+  const [rawValue, setRawValue] = useState(
+    invoice.spotBatchEntry ? String(invoice.spotBatchEntry.amount) : ''
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const parsedNum = Number(rawValue.replace(',', '.'));
+  const computedSpotAmount =
+    Number.isFinite(parsedNum) && parsedNum > 0
+      ? inputMode === 'spot'
+        ? roundMoney(parsedNum)
+        : roundMoney(parsedNum - baseCommitted)
+      : 0;
+  const computedFinalInvoice =
+    computedSpotAmount > 0 ? roundMoney(baseCommitted + computedSpotAmount) : baseCommitted;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!Number.isFinite(parsedNum) || parsedNum <= 0) {
+      setError('Informe um valor maior que zero.');
+      return;
+    }
+    if (computedSpotAmount <= 0 || computedSpotAmount > 10_000_000) {
+      setError(
+        `O total da fatura precisa ser maior que os parcelamentos já lançados (${formatBRL(baseCommitted)}).`
+      );
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(computedSpotAmount);
+      onClose();
+    } catch {
+      setError('Não foi possível salvar o lote à vista.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 bg-dark-scrim/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ y: 20, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 20, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-dark-surface-container-high border border-dark-outline-variant/50 p-6 flex flex-col gap-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline text-base font-bold text-dark-on-surface">
+              {invoice.spotBatchEntry ? 'Atualizar gastos à vista' : 'Lançar gastos à vista (lote)'}
+            </h2>
+            <p className="text-xs text-dark-on-surface-variant">
+              {invoice.card.name} · Fatura de {formatMonthLabel(invoice.invoiceMonth)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-dark-on-surface-variant hover:bg-dark-surface-bright"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-3 rounded-xl bg-dark-surface-container-low border border-dark-outline-variant/30 flex items-center justify-between text-xs tabular-nums">
+          <span className="text-dark-on-surface-variant">Parcelamentos nesta fatura</span>
+          <strong className="font-mono text-dark-on-surface">
+            {formatBRL(invoice.installmentAmount)}
+          </strong>
+        </div>
+
+        <div className="grid grid-cols-2 p-1 rounded-xl bg-dark-surface-container-lowest border border-dark-outline-variant/40 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setInputMode('spot');
+              setError('');
+            }}
+            className={`py-2 rounded-lg font-semibold transition-colors ${
+              inputMode === 'spot'
+                ? 'bg-dark-secondary-container text-dark-primary'
+                : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+            }`}
+          >
+            Valor à vista
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setInputMode('invoiceTotal');
+              setError('');
+            }}
+            className={`py-2 rounded-lg font-semibold transition-colors ${
+              inputMode === 'invoiceTotal'
+                ? 'bg-dark-secondary-container text-dark-primary'
+                : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+            }`}
+          >
+            Total da fatura
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-dark-on-surface-variant">
+              {inputMode === 'spot'
+                ? 'Total dos gastos à vista no mês (R$)'
+                : 'Valor total fechado na fatura (R$)'}
+            </span>
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              autoFocus
+              placeholder={inputMode === 'spot' ? 'Ex.: 2000,00' : 'Ex.: 2349,00'}
+              value={rawValue}
+              onChange={(e) => {
+                setRawValue(e.target.value);
+                setError('');
+              }}
+              className="w-full min-h-[46px] px-3 rounded-xl bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-base font-mono text-dark-on-surface tabular-nums focus:outline-none focus:border-emerald-accent"
+            />
+          </label>
+
+          <div className="p-3 rounded-xl bg-dark-surface-container-low/80 border border-dark-outline-variant/30 text-xs space-y-1 tabular-nums">
+            <div className="flex items-center justify-between">
+              <span className="text-dark-on-surface-variant">Lote à vista que será lançado:</span>
+              <strong className="font-mono text-dark-primary">
+                {computedSpotAmount > 0 ? formatBRL(computedSpotAmount) : '—'}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-dark-on-surface-variant">Fatura total resultante:</span>
+              <strong className="font-mono text-dark-on-surface">
+                {formatBRL(computedFinalInvoice)}
+              </strong>
+            </div>
+            <p className="text-[11px] text-dark-on-surface-variant pt-1">
+              Entra agrupado na categoria <strong className="text-dark-on-surface">Cartão/Parcelamentos</strong> nos gráficos.
+            </p>
+          </div>
+
+          {error && (
+            <p role="alert" className="text-xs text-coral-expense">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full min-h-[46px] rounded-full bg-emerald-accent text-dark-on-primary text-sm font-semibold hover:bg-dark-primary transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{invoice.spotBatchEntry ? 'Atualizar lote à vista' : 'Salvar lote à vista'}</span>
+          </button>
+        </form>
+      </motion.div>
+    </motion.div>
+  );
 }
 
 export function FinancesView({
@@ -69,6 +266,8 @@ export function FinancesView({
   openInvoiceCardId,
   onChangeOpenInvoiceCardId,
   onNewTransaction,
+  onNewCardInstallment,
+  onSaveCardSpotBatch,
   onEditEntry,
   onTogglePaid,
   onPayInvoice,
@@ -82,6 +281,7 @@ export function FinancesView({
     'Todos' | 'Pago' | 'Pendente' | 'Parcelamentos' | 'Fixo'
   >('Todos');
   const [localInvoiceCardId, setLocalInvoiceCardId] = useState<string | null>(null);
+  const [spotBatchInvoice, setSpotBatchInvoice] = useState<CreditCardInvoiceSummary | null>(null);
   const [tagFilter, setTagFilter] = useState<string>('Todas');
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ResolvedEntry | null>(null);
@@ -373,40 +573,62 @@ export function FinancesView({
                       </span>
                     </div>
 
-                    <div className="flex items-end justify-between gap-2">
-                      <div>
-                        <p className="text-[11px] text-dark-on-surface-variant">Fatura do mês</p>
-                        <p className="font-mono text-base font-bold text-dark-on-surface tabular-nums">
-                          {formatBRL(inv.totalAmount)}
-                        </p>
-                        <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
-                          {inv.entryCount} {inv.entryCount === 1 ? 'lançamento' : 'lançamentos'}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setActiveInvoiceCardId(isSelected ? null : inv.card.id)
-                          }
-                          className={`min-h-[34px] px-3 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap ${
-                            isSelected
-                              ? 'bg-emerald-accent border-emerald-accent text-dark-on-primary'
-                              : 'bg-dark-surface-container-lowest border-dark-outline-variant/50 text-dark-on-surface hover:border-emerald-accent'
-                          }`}
-                        >
-                          {isSelected ? 'Ocultar fatura' : 'Ver fatura'}
-                        </button>
-                        {inv.pendingAmount > 0 && (
+                    <div className="flex flex-col gap-2.5">
+                      <div className="flex items-end justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] text-dark-on-surface-variant">Fatura do mês</p>
+                          <p className="font-mono text-base font-bold text-dark-on-surface tabular-nums">
+                            {formatBRL(inv.totalAmount)}
+                          </p>
+                          <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
+                            Parc. {formatBRL(inv.installmentAmount)} · À vista{' '}
+                            {formatBRL(inv.spotAmount)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            disabled={payingCardId === inv.card.id}
-                            onClick={() => void handlePayInvoiceClick(inv)}
-                            className="min-h-[34px] px-3 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/35 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors disabled:opacity-50 whitespace-nowrap"
+                            onClick={() =>
+                              setActiveInvoiceCardId(isSelected ? null : inv.card.id)
+                            }
+                            className={`min-h-[34px] px-3 rounded-full border text-xs font-semibold transition-colors whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-emerald-accent border-emerald-accent text-dark-on-primary'
+                                : 'bg-dark-surface-container-lowest border-dark-outline-variant/50 text-dark-on-surface hover:border-emerald-accent'
+                            }`}
                           >
-                            {payingCardId === inv.card.id ? 'Pagando...' : 'Pagar fatura'}
+                            {isSelected ? 'Ocultar fatura' : 'Ver fatura'}
                           </button>
-                        )}
+                          {inv.pendingAmount > 0 && (
+                            <button
+                              type="button"
+                              disabled={payingCardId === inv.card.id}
+                              onClick={() => void handlePayInvoiceClick(inv)}
+                              className="min-h-[34px] px-3 rounded-full bg-dark-secondary-container/80 border border-emerald-accent/35 text-dark-primary text-xs font-semibold hover:bg-emerald-accent hover:text-dark-on-primary transition-colors disabled:opacity-50 whitespace-nowrap"
+                            >
+                              {payingCardId === inv.card.id ? 'Pagando...' : 'Pagar fatura'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSpotBatchInvoice(inv)}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-dark-surface-container-lowest/90 border border-dark-outline-variant/40 text-[11px] font-semibold text-dark-on-surface hover:border-emerald-accent transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                        >
+                          <Layers className="w-3.5 h-3.5 text-emerald-accent shrink-0" strokeWidth={1.75} />
+                          <span>{inv.spotBatchEntry ? 'Editar à vista' : 'Lote à vista'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNewCardInstallment(inv.card.id)}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-dark-surface-container-lowest/90 border border-dark-outline-variant/40 text-[11px] font-semibold text-dark-on-surface hover:border-emerald-accent transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-emerald-accent shrink-0" strokeWidth={2} />
+                          <span>Parcelamento</span>
+                        </button>
                       </div>
                     </div>
 
@@ -829,6 +1051,25 @@ export function FinancesView({
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Card Spot Lump-Sum Modal */}
+      <AnimatePresence>
+        {spotBatchInvoice && (
+          <CardSpotBatchModal
+            invoice={spotBatchInvoice}
+            onClose={() => setSpotBatchInvoice(null)}
+            onSave={async (amount) => {
+              await onSaveCardSpotBatch({
+                card: spotBatchInvoice.card,
+                invoiceMonth: spotBatchInvoice.invoiceMonth,
+                closingDate: spotBatchInvoice.closingDate,
+                amount,
+                existingEntry: spotBatchInvoice.spotBatchEntry,
+              });
+            }}
+          />
         )}
       </AnimatePresence>
     </motion.main>

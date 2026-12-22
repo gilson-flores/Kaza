@@ -20,6 +20,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 5
+        && request.auth.token.email.size() <= 160;
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -28,11 +36,37 @@ service cloud.firestore {
       return isOwner(userId) && request.auth.token.email_verified == true;
     }
 
+    // Master Gate for Shared Household membership (single request-constant lookup per query)
+    function isHouseholdMember(userId) {
+      return hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/users/$(userId)/members/$(request.auth.uid));
+    }
+
+    function canAccessWorkspace(userId) {
+      return isOwner(userId) || isHouseholdMember(userId);
+    }
+
+    function canWriteWorkspace(userId) {
+      return isVerifiedOwner(userId) || isHouseholdMember(userId);
+    }
+
+    function isInvitedUser(data) {
+      return hasVerifiedEmail()
+        && data.invitedEmail == request.auth.token.email.lower();
+    }
+
     function isValidId(id) {
       return id is string
         && id.size() >= 1
         && id.size() <= 128
         && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 160
+        && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
     }
 
     function isValidBarcode(val) {
@@ -149,7 +183,7 @@ service cloud.firestore {
           'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'createdAt', 'updatedAt'
+          'ownerId', 'monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'activeWorkspaceId', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 10000000
@@ -184,6 +218,41 @@ service cloud.firestore {
         ])
         && (!('sheetsSpreadsheetId' in data) || isValidId(data.sheetsSpreadsheetId))
         && (!('sheetsSpreadsheetUrl' in data) || isValidSheetsUrl(data.sheetsSpreadsheetUrl))
+        && (!('activeWorkspaceId' in data) || isValidId(data.activeWorkspaceId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdMember(data, userId, memberUid) {
+      return data.keys().hasAll([
+          'ownerId', 'memberUid', 'inviteId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'memberUid', 'inviteId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.memberUid is string && data.memberUid == memberUid
+        && isValidId(data.inviteId)
+        && isValidEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role == 'member'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdInvite(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerName', 'ownerEmail', 'invitedEmail', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerName', 'ownerEmail', 'invitedEmail', 'status', 'acceptedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && isValidEmail(data.ownerEmail)
+        && isValidEmail(data.invitedEmail)
+        && data.status is string && data.status in ['pending', 'accepted', 'revoked']
+        && (!('acceptedByUid' in data) || isValidId(data.acceptedByUid))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -415,97 +484,214 @@ service cloud.firestore {
     }
 
     // --- Collection Rules ---
+
+    // Shared Household Invitations (PII strictly restricted to sender or verified invited email)
+    match /householdInvites/{inviteId} {
+      allow get: if hasVerifiedEmail()
+        && isValidId(inviteId)
+        && (existing().ownerId == request.auth.uid || isInvitedUser(existing()));
+      allow list: if hasVerifiedEmail()
+        && (
+          existing().ownerId == request.auth.uid
+          || existing().invitedEmail == request.auth.token.email.lower()
+        );
+      allow create: if hasVerifiedEmail()
+        && isValidId(inviteId)
+        && isValidHouseholdInvite(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email.lower()
+        && incoming().invitedEmail != request.auth.token.email.lower()
+        && incoming().status == 'pending'
+        && !('acceptedByUid' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && parentUserExists(request.auth.uid);
+      allow update: if hasVerifiedEmail()
+        && isValidId(inviteId)
+        && isValidHouseholdInvite(incoming())
+        && existing().status != 'revoked'
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerName == existing().ownerName
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().invitedEmail == existing().invitedEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Invitee accepts pending invite atomically with member creation
+          (
+            existing().status == 'pending'
+            && isInvitedUser(existing())
+            && incoming().status == 'accepted'
+            && 'acceptedByUid' in incoming()
+            && incoming().acceptedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/users/$(existing().ownerId)/members/$(request.auth.uid))
+          )
+          // Action: Owner revokes pending/accepted invite, or invitee declines/leaves
+          || (
+            (
+              (existing().ownerId == request.auth.uid && existing().status in ['pending', 'accepted'])
+              || (isInvitedUser(existing()) && existing().status in ['pending', 'accepted'])
+            )
+            && incoming().status == 'revoked'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if hasVerifiedEmail()
+        && isValidId(inviteId)
+        && existing().ownerId == request.auth.uid;
+    }
+
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isSignedIn() && isValidId(userId) && canAccessWorkspace(userId);
       allow list: if false;
       allow create: if isVerifiedOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
+        && !('activeWorkspaceId' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedOwner(userId)
+      allow update: if isSignedIn()
         && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'updatedAt'])
-          || incoming().diff(existing()).affectedKeys().hasOnly(['defaultCartLimit', 'updatedAt'])
-          || incoming().diff(existing()).affectedKeys().hasOnly(['categoryBudgets', 'updatedAt'])
-          || incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'updatedAt'])
-          || incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'updatedAt'])
+          // Action: Owner switches active workspace (own account or verified household membership)
+          (
+            isVerifiedOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activeWorkspaceId', 'updatedAt'])
+            && (
+              !('activeWorkspaceId' in incoming())
+              || incoming().activeWorkspaceId == userId
+              || existsAfter(/databases/$(database)/documents/users/$(incoming().activeWorkspaceId)/members/$(userId))
+            )
+          )
+          // Action: Owner or active household member updates shared budgets / Sheets link
+          || (
+            canWriteWorkspace(userId)
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['defaultCartLimit', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['categoryBudgets', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSpreadsheetId', 'sheetsSpreadsheetUrl', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['monthlyBudget', 'defaultCartLimit', 'categoryBudgets', 'updatedAt'])
+            )
+          )
         );
       allow delete: if isVerifiedOwner(userId) && isValidId(userId);
 
+      // Active household members (Master Source of Truth for shared access)
+      match /members/{memberUid} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(memberUid)
+          && (isOwner(userId) || isOwner(memberUid) || isHouseholdMember(userId));
+        allow list: if isSignedIn()
+          && existing().ownerId == userId
+          && canAccessWorkspace(userId);
+        allow create: if hasVerifiedEmail()
+          && isValidId(userId)
+          && isValidId(memberUid)
+          && memberUid == request.auth.uid
+          && userId != request.auth.uid
+          && isValidHouseholdMember(incoming(), userId, memberUid)
+          && incoming().email == request.auth.token.email.lower()
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && exists(/databases/$(database)/documents/householdInvites/$(incoming().inviteId))
+          && get(/databases/$(database)/documents/householdInvites/$(incoming().inviteId)).data.ownerId == userId
+          && get(/databases/$(database)/documents/householdInvites/$(incoming().inviteId)).data.invitedEmail == request.auth.token.email.lower()
+          && get(/databases/$(database)/documents/householdInvites/$(incoming().inviteId)).data.status == 'pending'
+          && getAfter(/databases/$(database)/documents/householdInvites/$(incoming().inviteId)).data.status == 'accepted'
+          && getAfter(/databases/$(database)/documents/householdInvites/$(incoming().inviteId)).data.acceptedByUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(memberUid)
+          && (
+            (isVerifiedOwner(userId) && parentUserExists(userId))
+            || (isVerifiedOwner(memberUid) && existing().memberUid == request.auth.uid)
+          );
+      }
+
       // Credit cards
       match /creditCards/{cardId} {
-        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(cardId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(cardId)
           && isValidCreditCard(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(cardId)
           && isValidCreditCard(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'closingDay', 'dueDay', 'creditLimit', 'lastFour', 'color', 'updatedAt'
-          ]);
-        allow delete: if isVerifiedOwner(userId)
+          ])
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(cardId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Custom tags
       match /tags/{tagId} {
-        allow get: if isValidId(userId) && isValidId(tagId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(tagId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(tagId)
           && isValidTag(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(tagId)
           && isValidTag(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'normalizedName', 'color', 'updatedAt'
-          ]);
-        allow delete: if isVerifiedOwner(userId)
+          ])
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(tagId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Single transactions
       match /transactions/{transactionId} {
-        allow get: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(transactionId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(transactionId)
           && isValidTransaction(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(transactionId)
           && isValidTransaction(incoming(), userId)
@@ -516,31 +702,34 @@ service cloud.firestore {
             || ('sourcePurchaseId' in incoming() && 'sourcePurchaseId' in existing() && incoming().sourcePurchaseId == existing().sourcePurchaseId)
           )
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
               'type', 'description', 'amount', 'date', 'monthKey', 'category', 'method', 'status', 'creditCardId', 'invoiceMonth', 'tagIds', 'updatedAt'
             ])
-          );
-        allow delete: if isVerifiedOwner(userId)
+          )
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(transactionId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Recurring fixed & installment series
       match /series/{seriesId} {
-        allow get: if isValidId(userId) && isValidId(seriesId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(seriesId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(seriesId)
           && isValidSeries(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(seriesId)
           && isValidSeries(incoming(), userId)
@@ -548,32 +737,35 @@ service cloud.firestore {
           && incoming().kind == existing().kind
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['endMonth', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
               'type', 'description', 'amount', 'category', 'method', 'startMonth', 'endMonth', 'totalInstallments', 'dueDay', 'creditCardId', 'tagIds', 'updatedAt'
             ])
-          );
-        allow delete: if isVerifiedOwner(userId)
+          )
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(seriesId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Per-month overrides for recurring/installment series
       match /seriesOverrides/{overrideId} {
-        allow get: if isValidId(userId) && isValidId(overrideId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(overrideId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(overrideId)
           && isValidSeriesOverride(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId)
           && exists(/databases/$(database)/documents/users/$(userId)/series/$(incoming().seriesId));
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(overrideId)
           && isValidSeriesOverride(incoming(), userId)
@@ -582,62 +774,68 @@ service cloud.firestore {
           && incoming().monthKey == existing().monthKey
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['skipped', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amountOverride', 'descriptionOverride', 'skipped', 'updatedAt'])
-          );
-        allow delete: if isVerifiedOwner(userId)
+          )
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(overrideId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Individual product registry (with optional barcode or scale PLU prefix)
       match /catalog/{productId} {
-        allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(productId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(productId)
           && isValidCatalogProduct(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(productId)
           && isValidCatalogProduct(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['lastPrice', 'prevPrice', 'lastPurchasedAt', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'normalizedName', 'sector', 'barcode', 'isWeighed', 'lastPrice', 'prevPrice', 'defaultUnit', 'lastPurchasedAt', 'updatedAt'
             ])
-          );
-        allow delete: if isVerifiedOwner(userId)
+          )
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(productId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Active shopping cart
       match /carts/{cartId} {
-        allow get: if isValidId(userId) && isValidId(cartId) && isOwner(userId);
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(cartId) && canAccessWorkspace(userId);
         allow list: if false;
-        allow create: if isVerifiedOwner(userId)
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(cartId)
           && cartId == 'active'
           && isValidCart(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(cartId)
           && cartId == 'active'
@@ -645,78 +843,87 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['limitAmount', 'items', 'updatedAt']);
-        allow delete: if isVerifiedOwner(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['limitAmount', 'items', 'updatedAt'])
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(cartId)
           && cartId == 'active'
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Reusable shopping list templates
       match /shoppingLists/{listId} {
-        allow get: if isValidId(userId) && isValidId(listId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(listId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(listId)
           && isValidShoppingList(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
-        allow update: if isVerifiedOwner(userId)
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(listId)
           && isValidShoppingList(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && parentUserExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['lastUsedAt', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'limitAmount', 'items', 'lastUsedAt', 'updatedAt'])
-          );
-        allow delete: if isVerifiedOwner(userId)
+          )
+          && canWriteWorkspace(userId)
+          && parentUserExists(userId);
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(listId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Immutable finalized purchase summaries
       match /purchases/{purchaseId} {
-        allow get: if isValidId(userId) && isValidId(purchaseId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(purchaseId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(purchaseId)
           && isValidPurchase(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
         allow update: if false;
-        allow delete: if isVerifiedOwner(userId)
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(purchaseId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
 
       // Immutable item-level price evolution entries
       match /priceHistory/{entryId} {
-        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
-        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
-        allow create: if isVerifiedOwner(userId)
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(entryId) && canAccessWorkspace(userId);
+        allow list: if isSignedIn() && existing().ownerId == userId && canAccessWorkspace(userId);
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(entryId)
           && isValidPriceHistory(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && canWriteWorkspace(userId)
           && parentUserExists(userId)
           && existsAfter(/databases/$(database)/documents/users/$(userId)/purchases/$(incoming().purchaseId));
         allow update: if false;
-        allow delete: if isVerifiedOwner(userId)
+        allow delete: if isSignedIn()
           && isValidId(userId)
           && isValidId(entryId)
+          && canWriteWorkspace(userId)
           && parentUserExists(userId);
       }
     }

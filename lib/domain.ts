@@ -94,6 +94,17 @@ export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 export const LAST_FOUR_REGEX = /^[0-9]{4}$/;
 export const BARCODE_REGEX = /^[0-9]{4,20}$/;
+export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const householdInviteInputSchema = z.object({
+  invitedEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(5, 'Informe um e-mail Google válido')
+    .max(160, 'E-mail muito longo')
+    .regex(EMAIL_REGEX, 'Informe um e-mail Google válido'),
+});
 
 // Validated Zod schemas strictly synchronized with firebase-blueprint.json & firestore.rules
 export const creditCardInputSchema = z.object({
@@ -165,6 +176,29 @@ export interface UserProfile {
   categoryBudgets: Partial<Record<Category, number>>;
   sheetsSpreadsheetId?: string;
   sheetsSpreadsheetUrl?: string;
+  activeWorkspaceId?: string;
+}
+
+export interface HouseholdMemberRecord {
+  id: string;
+  ownerId: string;
+  memberUid: string;
+  inviteId: string;
+  email: string;
+  displayName: string;
+  role: 'member';
+}
+
+export type HouseholdInviteStatus = 'pending' | 'accepted' | 'revoked';
+
+export interface HouseholdInviteRecord {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+  invitedEmail: string;
+  status: HouseholdInviteStatus;
+  acceptedByUid?: string;
 }
 
 export interface CreditCardRecord {

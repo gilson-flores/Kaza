@@ -11,11 +11,19 @@ import {
   Loader2,
   Wallet,
   CalendarClock,
+  Users,
+  UserPlus,
+  Mail,
+  Check,
+  ArrowLeftRight,
+  LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ACCENT_COLORS,
   ACCENT_COLOR_LABELS,
+  EMAIL_REGEX,
   formatBRL,
   getCurrentMonthKey,
   normalizeText,
@@ -24,6 +32,8 @@ import {
   type Category,
   type CreditCardRecord,
   type FinancialSeriesRecord,
+  type HouseholdInviteRecord,
+  type HouseholdMemberRecord,
   type SeriesOverrideRecord,
   type TagRecord,
   type TransactionRecord,
@@ -32,7 +42,7 @@ import {
 import { computeCardLimitUsage } from '@/lib/projection';
 import { BudgetModal } from './BudgetModal';
 
-export type SettingsSubTab = 'cards' | 'tags' | 'budget';
+export type SettingsSubTab = 'cards' | 'tags' | 'budget' | 'household';
 
 interface SettingsViewProps {
   profile: UserProfile;
@@ -41,6 +51,13 @@ interface SettingsViewProps {
   transactions: TransactionRecord[];
   series: FinancialSeriesRecord[];
   overrides: SeriesOverrideRecord[];
+  currentUserEmail: string;
+  currentUserName: string;
+  isSharedMember: boolean;
+  sharedOwnerName?: string;
+  householdMembers: HouseholdMemberRecord[];
+  sentInvites: HouseholdInviteRecord[];
+  receivedInvites: HouseholdInviteRecord[];
   subTab: SettingsSubTab;
   onChangeSubTab: (tab: SettingsSubTab) => void;
   onCreateCard: (payload: {
@@ -70,6 +87,12 @@ interface SettingsViewProps {
     monthlyBudget: number;
     categoryBudgets: Partial<Record<Category, number>>;
   }) => Promise<void>;
+  onSendHouseholdInvite: (email: string) => Promise<void>;
+  onRevokeHouseholdInvite: (inviteId: string) => Promise<void>;
+  onAcceptHouseholdInvite: (invite: HouseholdInviteRecord) => Promise<void>;
+  onRemoveHouseholdMember: (member: HouseholdMemberRecord) => Promise<void>;
+  onLeaveHousehold: () => Promise<void>;
+  onSwitchWorkspace: (targetWorkspaceId: string | null) => Promise<void>;
 }
 
 function CardFormModal({
@@ -310,6 +333,13 @@ export function SettingsView({
   transactions,
   series,
   overrides,
+  currentUserEmail,
+  currentUserName,
+  isSharedMember,
+  sharedOwnerName,
+  householdMembers,
+  sentInvites,
+  receivedInvites,
   subTab,
   onChangeSubTab,
   onCreateCard,
@@ -319,6 +349,12 @@ export function SettingsView({
   onUpdateTag,
   onDeleteTag,
   onSaveBudgets,
+  onSendHouseholdInvite,
+  onRevokeHouseholdInvite,
+  onAcceptHouseholdInvite,
+  onRemoveHouseholdMember,
+  onLeaveHousehold,
+  onSwitchWorkspace,
 }: SettingsViewProps) {
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<CreditCardRecord | null>(null);
@@ -330,6 +366,11 @@ export function SettingsView({
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [tagError, setTagError] = useState('');
   const [savingTag, setSavingTag] = useState(false);
+
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteError, setInviteError] = useState('');
+  const [busyHouseholdId, setBusyHouseholdId] = useState<string | null>(null);
 
   const handleOpenNewCard = () => {
     setEditingCard(null);
@@ -400,6 +441,46 @@ export function SettingsView({
     (v) => typeof v === 'number' && v > 0
   ).length;
 
+  const pendingSentInvites = sentInvites.filter((inv) => inv.status === 'pending');
+  const pendingReceivedInvites = receivedInvites.filter((inv) => inv.status === 'pending');
+  const acceptedReceivedInvites = receivedInvites.filter((inv) => inv.status === 'accepted');
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inviteEmail.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleaned)) {
+      setInviteError('Informe um e-mail Google válido.');
+      return;
+    }
+    if (cleaned === currentUserEmail.trim().toLowerCase()) {
+      setInviteError('Informe o e-mail da outra pessoa, não o seu próprio.');
+      return;
+    }
+    if (householdMembers.some((m) => m.email.toLowerCase() === cleaned)) {
+      setInviteError('Este e-mail já tem acesso à sua casa.');
+      return;
+    }
+    if (pendingSentInvites.some((i) => i.invitedEmail.toLowerCase() === cleaned)) {
+      setInviteError('Já existe um convite pendente para este e-mail.');
+      return;
+    }
+
+    setSendingInvite(true);
+    setInviteError('');
+    try {
+      await onSendHouseholdInvite(cleaned);
+      setInviteEmail('');
+    } catch (err) {
+      setInviteError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível enviar o convite.'
+      );
+    } finally {
+      setSendingInvite(false);
+    }
+  };
+
   return (
     <motion.main
       initial={{ opacity: 0, y: 8 }}
@@ -414,19 +495,20 @@ export function SettingsView({
               Configurações
             </h1>
             <p className="text-xs text-dark-on-surface-variant">
-              Cartões de crédito, tags personalizadas e metas da casa
+              Cartões de crédito, tags, orçamento e casa compartilhada
             </p>
           </div>
           <div
             role="tablist"
             aria-label="Seções de configurações"
-            className="inline-grid grid-cols-3 p-1 rounded-full bg-dark-surface-container/80 border border-dark-outline-variant/40 self-start sm:self-auto"
+            className="inline-grid grid-cols-4 p-1 rounded-full bg-dark-surface-container/80 border border-dark-outline-variant/40 self-start sm:self-auto"
           >
             {(
               [
                 { id: 'cards', label: 'Cartões' },
                 { id: 'tags', label: 'Tags' },
                 { id: 'budget', label: 'Orçamento' },
+                { id: 'household', label: 'Casa' },
               ] as const
             ).map((t) => {
               const active = subTab === t.id;
@@ -437,7 +519,7 @@ export function SettingsView({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onChangeSubTab(t.id)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-dark-secondary-container text-dark-primary'
                       : 'text-dark-on-surface-variant hover:text-dark-on-surface'
@@ -784,6 +866,319 @@ export function SettingsView({
             >
               Editar Orçamento e Categorias
             </button>
+          </section>
+        )}
+
+        {/* Casa Compartilhada */}
+        {subTab === 'household' && (
+          <section className="flex flex-col gap-5">
+            {/* Pending Received Invites */}
+            {pendingReceivedInvites.length > 0 && (
+              <div className="p-5 rounded-2xl bg-dark-secondary-container/40 border border-emerald-accent/45 flex flex-col gap-3">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-emerald-accent" strokeWidth={1.75} />
+                  <h2 className="font-headline text-base font-bold text-dark-on-surface">
+                    Convites recebidos
+                  </h2>
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  {pendingReceivedInvites.map((inv) => (
+                    <div
+                      key={inv.id}
+                      className="p-3.5 rounded-xl bg-dark-surface-container/80 border border-dark-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-dark-on-surface">
+                          Casa de {inv.ownerName}
+                        </p>
+                        <p className="text-xs text-dark-on-surface-variant truncate">
+                          Convite enviado por {inv.ownerEmail}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busyHouseholdId === inv.id}
+                          onClick={async () => {
+                            setBusyHouseholdId(inv.id);
+                            try {
+                              await onAcceptHouseholdInvite(inv);
+                            } finally {
+                              setBusyHouseholdId(null);
+                            }
+                          }}
+                          className="min-h-[38px] px-4 rounded-full bg-emerald-accent text-dark-on-primary text-xs font-semibold hover:bg-dark-primary inline-flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                          <span>Aceitar e entrar</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyHouseholdId === inv.id}
+                          onClick={async () => {
+                            setBusyHouseholdId(inv.id);
+                            try {
+                              await onRevokeHouseholdInvite(inv.id);
+                            } finally {
+                              setBusyHouseholdId(null);
+                            }
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-full bg-dark-surface-container-high border border-dark-outline-variant/40 text-xs font-semibold text-dark-on-surface-variant hover:text-coral-expense disabled:opacity-50"
+                        >
+                          Recusar
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isSharedMember ? (
+              <div className="p-6 rounded-2xl bg-dark-surface-container/75 border border-emerald-accent/40 flex flex-col gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-accent/15 text-emerald-accent flex items-center justify-center shrink-0">
+                    <Users className="w-5 h-5" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-headline text-base font-bold text-dark-on-surface">
+                      Você está operando na Casa Compartilhada
+                      {sharedOwnerName ? ` de ${sharedOwnerName}` : ''}
+                    </h2>
+                    <p className="text-xs text-dark-on-surface-variant mt-1">
+                      Todos os lançamentos, faturas de cartão, catálogo, listas de compras e
+                      carrinho sincronizam em tempo real com os demais membros desta casa.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-dark-outline-variant/25">
+                  <button
+                    type="button"
+                    disabled={busyHouseholdId === 'switch'}
+                    onClick={async () => {
+                      setBusyHouseholdId('switch');
+                      try {
+                        await onSwitchWorkspace(null);
+                      } finally {
+                        setBusyHouseholdId(null);
+                      }
+                    }}
+                    className="min-h-[42px] px-4 rounded-full bg-dark-surface-container-high border border-dark-outline-variant/50 text-xs font-semibold text-dark-on-surface hover:border-emerald-accent inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Alternar para minha conta individual</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyHouseholdId === 'leave'}
+                    onClick={async () => {
+                      setBusyHouseholdId('leave');
+                      try {
+                        await onLeaveHousehold();
+                      } finally {
+                        setBusyHouseholdId(null);
+                      }
+                    }}
+                    className="min-h-[42px] px-4 rounded-full bg-dark-error-container/60 border border-coral-expense/40 text-xs font-semibold text-dark-error hover:bg-dark-error-container inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Sair da casa compartilhada</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Switch back into accepted shared household if currently viewing own account */}
+                {acceptedReceivedInvites.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-dark-surface-container/75 border border-emerald-accent/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-dark-on-surface">
+                        Você também faz parte da casa de {acceptedReceivedInvites[0].ownerName}
+                      </p>
+                      <p className="text-xs text-dark-on-surface-variant">
+                        No momento você está visualizando sua conta individual.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyHouseholdId === 'switch-shared'}
+                      onClick={async () => {
+                        setBusyHouseholdId('switch-shared');
+                        try {
+                          await onSwitchWorkspace(acceptedReceivedInvites[0].ownerId);
+                        } finally {
+                          setBusyHouseholdId(null);
+                        }
+                      }}
+                      className="min-h-[40px] px-4 rounded-full bg-emerald-accent text-dark-on-primary text-xs font-semibold hover:bg-dark-primary inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Entrar na casa compartilhada</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Invite form */}
+                <form
+                  onSubmit={handleInviteSubmit}
+                  className="p-5 rounded-2xl bg-dark-surface-container/75 border border-dark-outline-variant/40 flex flex-col gap-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-accent/15 text-emerald-accent flex items-center justify-center shrink-0">
+                      <UserPlus className="w-5 h-5" strokeWidth={1.75} />
+                    </div>
+                    <div>
+                      <h2 className="font-headline text-base font-bold text-dark-on-surface">
+                        Compartilhar sua casa no Kaza
+                      </h2>
+                      <p className="text-xs text-dark-on-surface-variant mt-0.5">
+                        Adicione o e-mail Google da sua esposa ou familiar para operarem juntos os
+                        mesmos lançamentos, cartões, listas de compras e carrinho em tempo real.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="email"
+                      required
+                      maxLength={160}
+                      placeholder="E-mail da conta Google (ex.: esposa@gmail.com)"
+                      value={inviteEmail}
+                      onChange={(e) => {
+                        setInviteEmail(e.target.value);
+                        setInviteError('');
+                      }}
+                      className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-dark-surface-container-lowest border border-dark-outline-variant/50 text-sm text-dark-on-surface placeholder:text-dark-outline focus:outline-none focus:border-emerald-accent"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingInvite}
+                      className="min-h-[44px] px-5 rounded-xl bg-emerald-accent text-dark-on-primary text-xs font-semibold hover:bg-dark-primary inline-flex items-center justify-center gap-2 disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {sendingInvite && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Enviar convite</span>
+                    </button>
+                  </div>
+
+                  {inviteError && (
+                    <p role="alert" className="text-xs text-coral-expense">
+                      {inviteError}
+                    </p>
+                  )}
+
+                  <p className="text-[11px] text-dark-on-surface-variant flex items-start gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-dark-primary shrink-0 mt-0.5" strokeWidth={1.75} />
+                    <span>
+                      Depois de enviar, basta a pessoa abrir o mesmo link do Kaza e entrar com a
+                      conta Google informada acima — o convite aparece automaticamente na tela dela.
+                    </span>
+                  </p>
+                </form>
+
+                {/* Active Members */}
+                <div className="rounded-2xl bg-dark-surface-container/75 border border-dark-outline-variant/40 overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-dark-outline-variant/25 flex items-center justify-between gap-2">
+                    <h3 className="font-headline text-sm font-bold text-dark-on-surface">
+                      Pessoas com acesso à sua casa
+                    </h3>
+                    <span className="text-xs text-dark-on-surface-variant tabular-nums">
+                      {householdMembers.length + 1}{' '}
+                      {householdMembers.length === 0 ? 'pessoa' : 'pessoas'}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-dark-outline-variant/25">
+                    <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-dark-on-surface truncate">
+                          {currentUserName || 'Você'}
+                        </p>
+                        <p className="text-xs text-dark-on-surface-variant truncate">
+                          {currentUserEmail}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-semibold text-dark-primary whitespace-nowrap">
+                        Titular
+                      </span>
+                    </div>
+                    {householdMembers.map((member) => (
+                      <div
+                        key={member.id}
+                        className="px-5 py-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-dark-on-surface truncate">
+                            {member.displayName}
+                          </p>
+                          <p className="text-xs text-dark-on-surface-variant truncate">
+                            {member.email}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyHouseholdId === member.id}
+                          onClick={async () => {
+                            setBusyHouseholdId(member.id);
+                            try {
+                              await onRemoveHouseholdMember(member);
+                            } finally {
+                              setBusyHouseholdId(null);
+                            }
+                          }}
+                          className="min-h-[34px] px-3 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant/40 text-xs font-semibold text-dark-on-surface-variant hover:text-coral-expense hover:border-coral-expense/40 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          Remover acesso
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pending Sent Invites */}
+                {pendingSentInvites.length > 0 && (
+                  <div className="rounded-2xl bg-dark-surface-container/75 border border-dark-outline-variant/40 overflow-hidden">
+                    <div className="px-5 py-3.5 border-b border-dark-outline-variant/25">
+                      <h3 className="font-headline text-sm font-bold text-dark-on-surface">
+                        Convites aguardando aceite
+                      </h3>
+                    </div>
+                    <div className="divide-y divide-dark-outline-variant/25">
+                      {pendingSentInvites.map((inv) => (
+                        <div
+                          key={inv.id}
+                          className="px-5 py-3.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-dark-on-surface truncate">
+                              {inv.invitedEmail}
+                            </p>
+                            <p className="text-[11px] text-dark-warning">
+                              Aguardando login com Google
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busyHouseholdId === inv.id}
+                            onClick={async () => {
+                              setBusyHouseholdId(inv.id);
+                              try {
+                                await onRevokeHouseholdInvite(inv.id);
+                              } finally {
+                                setBusyHouseholdId(null);
+                              }
+                            }}
+                            className="min-h-[34px] px-3 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant/40 text-xs font-semibold text-dark-on-surface-variant hover:text-coral-expense disabled:opacity-50 whitespace-nowrap"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </section>
         )}
       </div>

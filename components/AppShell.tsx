@@ -11,6 +11,7 @@ import {
   LogOut,
   RefreshCw,
   Settings,
+  Users,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 
@@ -24,6 +25,8 @@ interface AppShellProps {
   onRefresh: () => void;
   refreshing: boolean;
   cartItemCount: number;
+  sharedLabel?: string | null;
+  onOpenHousehold?: () => void;
   children: React.ReactNode;
 }
 
@@ -48,6 +51,8 @@ export function AppShell({
   onRefresh,
   refreshing,
   cartItemCount,
+  sharedLabel,
+  onOpenHousehold,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -121,6 +126,16 @@ export function AppShell({
         </nav>
 
         <div className="pt-4 border-t border-dark-outline-variant/30 flex flex-col gap-2">
+          {!collapsed && sharedLabel && onOpenHousehold && (
+            <button
+              type="button"
+              onClick={onOpenHousehold}
+              className="mx-1 px-2.5 py-1.5 rounded-lg bg-dark-secondary-container/50 border border-emerald-accent/30 text-[11px] font-semibold text-dark-primary flex items-center gap-1.5 hover:bg-dark-secondary-container/80 transition-colors text-left truncate"
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">{sharedLabel}</span>
+            </button>
+          )}
           {!collapsed && (
             <div className="px-2 min-w-0">
               <p className="text-xs font-semibold text-dark-on-surface truncate">
@@ -168,6 +183,16 @@ export function AppShell({
               <span className="font-headline text-sm font-bold text-dark-on-surface truncate">
                 Kaza
               </span>
+              {sharedLabel && onOpenHousehold && (
+                <button
+                  type="button"
+                  onClick={onOpenHousehold}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-dark-secondary-container/60 border border-emerald-accent/30 text-[10px] font-semibold text-dark-primary truncate max-w-[140px]"
+                >
+                  <Users className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{sharedLabel}</span>
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button

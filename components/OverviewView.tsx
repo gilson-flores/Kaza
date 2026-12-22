@@ -421,6 +421,11 @@ export function OverviewView({
                   <p className="font-mono text-sm font-bold text-dark-on-surface tabular-nums">
                     {formatBRL(inv.totalAmount)}
                   </p>
+                  {inv.totalAmount > 0 && (
+                    <p className="text-[10px] text-dark-on-surface-variant tabular-nums">
+                      Parc. {formatBRL(inv.installmentAmount)} · À vista {formatBRL(inv.spotAmount)}
+                    </p>
+                  )}
                   <p className="text-[11px] text-dark-on-surface-variant tabular-nums">
                     Vence {formatDayMonthBR(inv.dueDate)} ·{' '}
                     {inv.status === 'paid'

@@ -45,6 +45,15 @@ export interface TransactionFormPayload {
   tagIds?: string[];
 }
 
+export interface TransactionFormPreset {
+  mode?: RecurrenceMode;
+  type?: TxType;
+  method?: PaymentMethod;
+  creditCardId?: string;
+  category?: Category;
+  startMonth?: string;
+}
+
 interface TransactionModalProps {
   open: boolean;
   defaultMonth: string;
@@ -52,6 +61,7 @@ interface TransactionModalProps {
   tags: TagRecord[];
   editingEntry: ResolvedEntry | null;
   editingSeries: FinancialSeriesRecord | null;
+  preset?: TransactionFormPreset | null;
   onClose: () => void;
   onSubmit: (payload: TransactionFormPayload) => Promise<void>;
 }
@@ -62,6 +72,7 @@ function TransactionModalForm({
   tags,
   editingEntry,
   editingSeries,
+  preset,
   onClose,
   onSubmit,
 }: Omit<TransactionModalProps, 'open'>) {
@@ -71,9 +82,15 @@ function TransactionModalForm({
     return today.startsWith(defaultMonth) ? today : buildDateForMonth(defaultMonth, 10);
   })();
 
-  const [mode, setMode] = useState<RecurrenceMode>(editingEntry ? editingEntry.origin : 'single');
+  const presetCard = preset?.creditCardId
+    ? creditCards.find((c) => c.id === preset.creditCardId)
+    : undefined;
+
+  const [mode, setMode] = useState<RecurrenceMode>(
+    editingEntry ? editingEntry.origin : (preset?.mode ?? 'single')
+  );
   const [editScope, setEditScope] = useState<EditScope>('month');
-  const [type, setType] = useState<TxType>(editingEntry?.type ?? 'Despesa');
+  const [type, setType] = useState<TxType>(editingEntry?.type ?? preset?.type ?? 'Despesa');
   const [description, setDescription] = useState(editingEntry?.description ?? '');
   const [amountRaw, setAmountRaw] = useState(editingEntry ? String(editingEntry.amount) : '');
   const [installmentInputKind, setInstallmentInputKind] = useState<'installment' | 'total'>(
@@ -84,21 +101,33 @@ function TransactionModalForm({
   );
   const [date, setDate] = useState(initialDate);
   const [startMonth, setStartMonth] = useState(
-    editingSeries?.startMonth ?? editingEntry?.monthKey ?? defaultMonth
+    editingSeries?.startMonth ?? editingEntry?.monthKey ?? preset?.startMonth ?? defaultMonth
   );
   const [endMonth, setEndMonth] = useState(editingSeries?.endMonth ?? '');
   const [dueDay, setDueDay] = useState(
-    String(editingSeries?.dueDay ?? Number(initialDate.slice(8, 10) || 10))
+    String(
+      editingSeries?.dueDay ?? presetCard?.dueDay ?? Number(initialDate.slice(8, 10) || 10)
+    )
   );
-  const [category, setCategory] = useState<Category>(editingEntry?.category ?? 'Supermercado');
-  const [method, setMethod] = useState<PaymentMethod>(editingEntry?.method ?? 'Pix');
+  const [category, setCategory] = useState<Category>(
+    editingEntry?.category ?? preset?.category ?? 'Supermercado'
+  );
+  const [method, setMethod] = useState<PaymentMethod>(
+    editingEntry?.method ?? preset?.method ?? 'Pix'
+  );
   const [creditCardId, setCreditCardId] = useState<string>(
-    editingEntry?.creditCardId ?? editingSeries?.creditCardId ?? creditCards[0]?.id ?? ''
+    editingEntry?.creditCardId ??
+      editingSeries?.creditCardId ??
+      preset?.creditCardId ??
+      creditCards[0]?.id ??
+      ''
   );
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
     editingEntry?.tagIds ?? editingSeries?.tagIds ?? []
   );
-  const [paid, setPaid] = useState(editingEntry ? editingEntry.status === 'Pago' : true);
+  const [paid, setPaid] = useState(
+    editingEntry ? editingEntry.status === 'Pago' : preset?.method !== 'Cartão de Crédito'
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -506,6 +535,7 @@ function TransactionModalForm({
                   setMethod(next);
                   if (next === 'Cartão de Crédito' && type === 'Despesa' && !editingEntry) {
                     setPaid(false);
+                    setCategory('Cartão/Parcelamentos');
                     if (!creditCardId && creditCards[0]) {
                       setCreditCardId(creditCards[0].id);
                     }
@@ -656,6 +686,7 @@ export function TransactionModal({
   tags,
   editingEntry,
   editingSeries,
+  preset,
   onClose,
   onSubmit,
 }: TransactionModalProps) {
@@ -671,12 +702,17 @@ export function TransactionModal({
           onClick={onClose}
         >
           <TransactionModalForm
-            key={editingEntry ? `${editingEntry.id}-${editingEntry.amount}` : `new-${defaultMonth}`}
+            key={
+              editingEntry
+                ? `${editingEntry.id}-${editingEntry.amount}`
+                : `new-${defaultMonth}-${preset?.mode ?? 'single'}-${preset?.creditCardId ?? 'none'}`
+            }
             defaultMonth={defaultMonth}
             creditCards={creditCards}
             tags={tags}
             editingEntry={editingEntry}
             editingSeries={editingSeries}
+            preset={preset}
             onClose={onClose}
             onSubmit={onSubmit}
           />

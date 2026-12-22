@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { Check, Users } from 'lucide-react';
 import { auth, clearSheetsAccessToken, logOut, requestSheetsAccessToken } from '@/lib/firebase';
 import {
   getCurrentMonthKey,
@@ -14,6 +15,8 @@ import {
   type Category,
   type CreditCardRecord,
   type FinancialSeriesRecord,
+  type HouseholdInviteRecord,
+  type HouseholdMemberRecord,
   type PaymentMethod,
   type PriceHistoryEntry,
   type PurchaseRecord,
@@ -27,10 +30,12 @@ import {
   type UserProfile,
 } from '@/lib/domain';
 import {
+  acceptHouseholdInviteAtomic,
   batchImportCatalog,
   checkoutCartAtomic,
   createCatalogProduct,
   createCreditCard,
+  createHouseholdInvite,
   createSeries,
   createShoppingList,
   createTag,
@@ -42,10 +47,17 @@ import {
   deleteTag,
   deleteTransaction,
   endSeriesAtMonth,
+  leaveHouseholdWorkspace,
   loadUserWorkspace,
   payCardInvoiceAtomic,
+  removeHouseholdMember,
+  resolveActiveWorkspace,
+  revokeHouseholdInvite,
   saveActiveCart,
   saveSheetsReference,
+  subscribeHouseholdInvites,
+  subscribeWorkspaceLive,
+  switchActiveWorkspace,
   toggleTransactionStatus,
   updateBudgets,
   updateCatalogProduct,
@@ -66,7 +78,11 @@ import { FinancesView } from './FinancesView';
 import { CalculatorView } from './CalculatorView';
 import { ShoppingListsView, type ListsSubTab } from './ShoppingListsView';
 import { SettingsView, type SettingsSubTab } from './SettingsView';
-import { TransactionModal, type TransactionFormPayload } from './TransactionModal';
+import {
+  TransactionModal,
+  type TransactionFormPayload,
+  type TransactionFormPreset,
+} from './TransactionModal';
 
 function WorkspaceSkeleton() {
   return (
@@ -126,11 +142,21 @@ function WorkspaceContent() {
 
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ResolvedEntry | null>(null);
+  const [txPreset, setTxPreset] = useState<TransactionFormPreset | null>(null);
   const [openInvoiceCardId, setOpenInvoiceCardId] = useState<string | null>(null);
+
+  // Shared household & workspace context
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [isSharedMember, setIsSharedMember] = useState(false);
+  const [householdMembers, setHouseholdMembers] = useState<HouseholdMemberRecord[]>([]);
+  const [sentInvites, setSentInvites] = useState<HouseholdInviteRecord[]>([]);
+  const [receivedInvites, setReceivedInvites] = useState<HouseholdInviteRecord[]>([]);
+  const [busyInviteBannerId, setBusyInviteBannerId] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cartSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cartSavePendingRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -142,16 +168,58 @@ function WorkspaceContent() {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
+      if (!firebaseUser) {
+        setActiveWorkspaceId(null);
+        setIsSharedMember(false);
+        setHouseholdMembers([]);
+        setSentInvites([]);
+        setReceivedInvites([]);
+        setActiveList(null);
+      }
     });
     return unsubscribe;
   }, []);
 
-  const [loadedUid, setLoadedUid] = useState<string | null>(null);
-  const uid = user?.uid ?? null;
-  const loadingData = Boolean(uid && loadedUid !== uid);
+  const authUid = user?.uid ?? null;
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null);
+  const uid = activeWorkspaceId;
+  const loadingData = Boolean(authUid && (!uid || loadedWorkspaceId !== uid));
 
+  // Resolve whether this user operates their own workspace or an accepted shared household
   useEffect(() => {
-    if (!authReady || !uid) return;
+    if (!authReady || !authUid) return;
+    let active = true;
+    resolveActiveWorkspace(authUid)
+      .then((ctx) => {
+        if (!active) return;
+        setActiveWorkspaceId(ctx.workspaceId);
+        setIsSharedMember(ctx.isSharedMember);
+        if (ctx.accessRevoked) {
+          showToast('Seu acesso à casa compartilhada foi encerrado. Você voltou à sua conta.');
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setActiveWorkspaceId(authUid);
+        setIsSharedMember(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, authUid, showToast]);
+
+  // Live listener for sent & received household invitations
+  useEffect(() => {
+    if (!authReady || !authUid) return;
+    return subscribeHouseholdInvites(authUid, user?.email ?? null, {
+      onSentInvites: setSentInvites,
+      onReceivedInvites: setReceivedInvites,
+    });
+  }, [authReady, authUid, user?.email]);
+
+  // Initial load + live real-time subscription for the active workspace
+  useEffect(() => {
+    if (!authReady || !authUid || !uid) return;
     let active = true;
     loadUserWorkspace(uid)
       .then((ws) => {
@@ -169,15 +237,67 @@ function WorkspaceContent() {
         setCartItems(ws.cart.items);
         setCartLimit(ws.cart.limitAmount);
         setCartDocExists(ws.cartExists);
-        setLoadedUid(uid);
+        setLoadedWorkspaceId(uid);
       })
       .catch(() => {
-        if (active) setLoadedUid(uid);
+        if (active) setLoadedWorkspaceId(uid);
       });
+
+    const unsubLive = subscribeWorkspaceLive(uid, {
+      onProfile: (p) => {
+        if (active) setProfile(p);
+      },
+      onMembers: (members) => {
+        if (active) setHouseholdMembers(members);
+      },
+      onCreditCards: (cards) => {
+        if (active) setCreditCards(cards);
+      },
+      onTags: (list) => {
+        if (active) setTags(list);
+      },
+      onTransactions: (list) => {
+        if (active) setTransactions(list);
+      },
+      onSeries: (list) => {
+        if (active) setSeries(list);
+      },
+      onOverrides: (list) => {
+        if (active) setOverrides(list);
+      },
+      onCatalog: (list) => {
+        if (active) setCatalog(list);
+      },
+      onCart: (cart, exists) => {
+        if (!active || cartSavePendingRef.current) return;
+        setCartItems(cart.items);
+        setCartLimit(cart.limitAmount);
+        setCartDocExists(exists);
+      },
+      onShoppingLists: (list) => {
+        if (active) setShoppingLists(list);
+      },
+      onPurchases: (list) => {
+        if (active) setPurchases(list);
+      },
+      onPriceHistory: (list) => {
+        if (active) setPriceHistory(list);
+      },
+      onPermissionDenied: () => {
+        if (!active || uid === authUid) return;
+        setIsSharedMember(false);
+        setActiveWorkspaceId(authUid);
+        setLoadedWorkspaceId(null);
+        void switchActiveWorkspace(authUid, null).catch(() => {});
+        showToast('Seu acesso à casa compartilhada foi encerrado.');
+      },
+    });
+
     return () => {
       active = false;
+      unsubLive();
     };
-  }, [authReady, uid]);
+  }, [authReady, authUid, uid, showToast]);
 
   const handleRefresh = useCallback(async () => {
     if (!uid) return;
@@ -217,10 +337,15 @@ function WorkspaceContent() {
       setCartLimit(nextLimit);
       if (!uid) return;
       if (cartSaveTimerRef.current) clearTimeout(cartSaveTimerRef.current);
+      cartSavePendingRef.current = true;
       cartSaveTimerRef.current = setTimeout(() => {
-        void saveActiveCart(uid, nextLimit, nextItems, cartDocExists).then(() => {
-          setCartDocExists(true);
-        });
+        void saveActiveCart(uid, nextLimit, nextItems, cartDocExists)
+          .then(() => {
+            setCartDocExists(true);
+          })
+          .finally(() => {
+            cartSavePendingRef.current = false;
+          });
       }, 1200);
     },
     [uid, cartDocExists]
@@ -245,13 +370,158 @@ function WorkspaceContent() {
 
   const handleOpenNewTx = useCallback(() => {
     setEditingEntry(null);
+    setTxPreset(null);
     setTxModalOpen(true);
   }, []);
 
   const handleOpenEditTx = useCallback((entry: ResolvedEntry) => {
     setEditingEntry(entry);
+    setTxPreset(null);
     setTxModalOpen(true);
   }, []);
+
+  const handleNewCardInstallment = useCallback(
+    (cardId: string) => {
+      setEditingEntry(null);
+      setTxPreset({
+        mode: 'installment',
+        type: 'Despesa',
+        method: 'Cartão de Crédito',
+        creditCardId: cardId,
+        category: 'Cartão/Parcelamentos',
+        startMonth: selectedMonth,
+      });
+      setTxModalOpen(true);
+    },
+    [selectedMonth]
+  );
+
+  const handleSaveCardSpotBatch = useCallback(
+    async (payload: {
+      card: CreditCardRecord;
+      invoiceMonth: string;
+      closingDate: string;
+      amount: number;
+      existingEntry?: ResolvedEntry;
+    }) => {
+      if (!uid) return;
+      if (payload.existingEntry && payload.existingEntry.origin === 'single') {
+        const updated = await updateTransaction(uid, payload.existingEntry.id, {
+          type: 'Despesa',
+          description: payload.existingEntry.description,
+          amount: payload.amount,
+          date: payload.existingEntry.date,
+          category: 'Cartão/Parcelamentos',
+          method: 'Cartão de Crédito',
+          status: payload.existingEntry.status,
+          creditCardId: payload.card.id,
+          invoiceMonth: payload.invoiceMonth,
+          tagIds: payload.existingEntry.tagIds,
+        });
+        setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        showToast('Gastos à vista da fatura atualizados.');
+      } else {
+        const created = await createTransaction(uid, {
+          type: 'Despesa',
+          description: `Gastos à vista · ${payload.card.name}`.slice(0, 120),
+          amount: payload.amount,
+          date: payload.closingDate,
+          category: 'Cartão/Parcelamentos',
+          method: 'Cartão de Crédito',
+          status: 'Pendente',
+          creditCardId: payload.card.id,
+          invoiceMonth: payload.invoiceMonth,
+        });
+        setTransactions((prev) => [created, ...prev]);
+        showToast('Lote de gastos à vista lançado na fatura!');
+      }
+    },
+    [uid, showToast]
+  );
+
+  const handleSendHouseholdInvite = useCallback(
+    async (invitedEmail: string) => {
+      if (!authUid || !user?.email) return;
+      const created = await createHouseholdInvite(
+        authUid,
+        user.displayName || user.email.split('@')[0] || 'Titular',
+        user.email,
+        invitedEmail
+      );
+      setSentInvites((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
+      showToast(`Convite enviado para ${created.invitedEmail}!`);
+    },
+    [authUid, user, showToast]
+  );
+
+  const handleRevokeHouseholdInvite = useCallback(
+    async (inviteId: string) => {
+      await revokeHouseholdInvite(inviteId);
+      setSentInvites((prev) => prev.filter((i) => i.id !== inviteId));
+      setReceivedInvites((prev) => prev.filter((i) => i.id !== inviteId));
+      showToast('Convite cancelado.');
+    },
+    [showToast]
+  );
+
+  const handleAcceptHouseholdInvite = useCallback(
+    async (invite: HouseholdInviteRecord) => {
+      if (!authUid || !user?.email) return;
+      await acceptHouseholdInviteAtomic(
+        authUid,
+        user.email,
+        user.displayName || user.email.split('@')[0] || 'Membro',
+        invite
+      );
+      setActiveList(null);
+      setIsSharedMember(true);
+      setActiveWorkspaceId(invite.ownerId);
+      setLoadedWorkspaceId(null);
+      showToast(`Você entrou na casa compartilhada de ${invite.ownerName}!`);
+    },
+    [authUid, user, showToast]
+  );
+
+  const handleRemoveHouseholdMember = useCallback(
+    async (member: HouseholdMemberRecord) => {
+      if (!authUid) return;
+      await removeHouseholdMember(authUid, member.memberUid, member.inviteId);
+      setHouseholdMembers((prev) => prev.filter((m) => m.id !== member.id));
+      showToast(`Acesso de ${member.displayName} removido.`);
+    },
+    [authUid, showToast]
+  );
+
+  const handleLeaveHousehold = useCallback(async () => {
+    if (!authUid || !activeWorkspaceId || activeWorkspaceId === authUid) return;
+    const acceptedInv = receivedInvites.find(
+      (inv) => inv.ownerId === activeWorkspaceId && inv.status === 'accepted'
+    );
+    await leaveHouseholdWorkspace(authUid, activeWorkspaceId, acceptedInv?.id);
+    setActiveList(null);
+    setIsSharedMember(false);
+    setActiveWorkspaceId(authUid);
+    setLoadedWorkspaceId(null);
+    showToast('Você saiu da casa compartilhada.');
+  }, [authUid, activeWorkspaceId, receivedInvites, showToast]);
+
+  const handleSwitchWorkspace = useCallback(
+    async (targetWorkspaceId: string | null) => {
+      if (!authUid) return;
+      await switchActiveWorkspace(authUid, targetWorkspaceId);
+      const nextId = targetWorkspaceId && targetWorkspaceId !== authUid ? targetWorkspaceId : authUid;
+      setActiveList(null);
+      setIsSharedMember(nextId !== authUid);
+      setActiveWorkspaceId(nextId);
+      setLoadedWorkspaceId(null);
+      showToast(
+        nextId === authUid
+          ? 'Alternado para sua conta individual.'
+          : 'Alternado para a casa compartilhada.'
+      );
+    },
+    [authUid, showToast]
+  );
 
   const handleSubmitTx = useCallback(
     async (payload: TransactionFormPayload) => {
@@ -744,38 +1014,43 @@ function WorkspaceContent() {
     ) => {
       if (!uid || cartItems.length === 0) return;
       if (cartSaveTimerRef.current) clearTimeout(cartSaveTimerRef.current);
-      const res = await checkoutCartAtomic(
-        uid,
-        cartItems,
-        cartLimit,
-        cartDocExists,
-        catalog,
-        method,
-        activeList,
-        creditCard
-      );
-      setCartDocExists(true);
-      setCartItems([]);
-      setTransactions((prev) => [res.transaction, ...prev]);
-      setPurchases((prev) => [res.purchase, ...prev]);
-      setPriceHistory((prev) => [...res.priceEntries, ...prev]);
-      if (res.catalogUpdates.length > 0) {
-        const map = new Map(res.catalogUpdates.map((u) => [u.id, u]));
-        setCatalog((prev) => prev.map((c) => map.get(c.id) ?? c));
-      }
-      if (activeList && res.usedDate) {
-        const usedId = activeList.id;
-        setShoppingLists((prev) =>
-          prev.map((l) => (l.id === usedId ? { ...l, lastUsedAt: res.usedDate } : l))
+      cartSavePendingRef.current = true;
+      try {
+        const res = await checkoutCartAtomic(
+          uid,
+          cartItems,
+          cartLimit,
+          cartDocExists,
+          catalog,
+          method,
+          activeList,
+          creditCard
         );
+        setCartDocExists(true);
+        setCartItems([]);
+        setTransactions((prev) => [res.transaction, ...prev]);
+        setPurchases((prev) => [res.purchase, ...prev]);
+        setPriceHistory((prev) => [...res.priceEntries, ...prev]);
+        if (res.catalogUpdates.length > 0) {
+          const map = new Map(res.catalogUpdates.map((u) => [u.id, u]));
+          setCatalog((prev) => prev.map((c) => map.get(c.id) ?? c));
+        }
+        if (activeList && res.usedDate) {
+          const usedId = activeList.id;
+          setShoppingLists((prev) =>
+            prev.map((l) => (l.id === usedId ? { ...l, lastUsedAt: res.usedDate } : l))
+          );
+        }
+        setActiveList(null);
+        setSelectedMonth(res.transaction.invoiceMonth ?? res.transaction.monthKey);
+        showToast(
+          res.transaction.invoiceMonth
+            ? 'Compra lançada na fatura do cartão e no Histórico!'
+            : 'Compra registrada no Histórico e em Supermercado!'
+        );
+      } finally {
+        cartSavePendingRef.current = false;
       }
-      setActiveList(null);
-      setSelectedMonth(res.transaction.invoiceMonth ?? res.transaction.monthKey);
-      showToast(
-        res.transaction.invoiceMonth
-          ? 'Compra lançada na fatura do cartão e no Histórico!'
-          : 'Compra registrada no Histórico e em Supermercado!'
-      );
     },
     [uid, cartItems, cartLimit, cartDocExists, catalog, activeList, showToast]
   );
@@ -836,6 +1111,27 @@ function WorkspaceContent() {
     }
   }, [uid, profile.sheetsSpreadsheetId, profile.sheetsSpreadsheetUrl, purchases, priceHistory, showToast]);
 
+  const pendingReceivedInvites = useMemo(
+    () => receivedInvites.filter((inv) => inv.status === 'pending'),
+    [receivedInvites]
+  );
+
+  const sharedOwnerName = useMemo(() => {
+    if (!isSharedMember || !activeWorkspaceId) return undefined;
+    const match = receivedInvites.find((inv) => inv.ownerId === activeWorkspaceId);
+    return match?.ownerName;
+  }, [isSharedMember, activeWorkspaceId, receivedInvites]);
+
+  const sharedLabel = useMemo(() => {
+    if (isSharedMember) {
+      return sharedOwnerName ? `Casa de ${sharedOwnerName}` : 'Casa compartilhada';
+    }
+    if (householdMembers.length > 0) {
+      return `Casa · ${householdMembers.length + 1} pessoas`;
+    }
+    return undefined;
+  }, [isSharedMember, sharedOwnerName, householdMembers.length]);
+
   if (!authReady) return <WorkspaceSkeleton />;
   if (!user) return <AuthGate />;
   if (loadingData) return <WorkspaceSkeleton />;
@@ -853,7 +1149,72 @@ function WorkspaceContent() {
       onRefresh={() => void handleRefresh()}
       refreshing={refreshing}
       cartItemCount={cartItems.length}
+      sharedLabel={sharedLabel}
+      onOpenHousehold={() => {
+        setSettingsSubTab('household');
+        setActiveTab('settings');
+      }}
     >
+      {pendingReceivedInvites.length > 0 && (
+        <div className="px-4 lg:px-8 pt-4">
+          <div className="max-w-[1280px] mx-auto flex flex-col gap-2">
+            {pendingReceivedInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="p-3.5 rounded-2xl bg-emerald-accent/12 border border-emerald-accent/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-accent/20 text-dark-primary flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-dark-on-surface">
+                      Convite para Casa Compartilhada de {inv.ownerName}
+                    </p>
+                    <p className="text-[11px] text-dark-on-surface-variant truncate">
+                      {inv.ownerEmail} convidou você para operar finanças e listas juntos em tempo real.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busyInviteBannerId === inv.id}
+                    onClick={async () => {
+                      setBusyInviteBannerId(inv.id);
+                      try {
+                        await handleAcceptHouseholdInvite(inv);
+                      } finally {
+                        setBusyInviteBannerId(null);
+                      }
+                    }}
+                    className="min-h-[36px] px-3.5 rounded-full bg-emerald-accent text-dark-on-primary text-xs font-semibold hover:bg-dark-primary inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                    <span>Aceitar e entrar</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyInviteBannerId === inv.id}
+                    onClick={async () => {
+                      setBusyInviteBannerId(inv.id);
+                      try {
+                        await handleRevokeHouseholdInvite(inv.id);
+                      } finally {
+                        setBusyInviteBannerId(null);
+                      }
+                    }}
+                    className="min-h-[36px] px-3 rounded-full bg-dark-surface-container-high border border-dark-outline-variant/40 text-xs font-semibold text-dark-on-surface-variant hover:text-coral-expense disabled:opacity-50"
+                  >
+                    Recusar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {activeTab === 'overview' && (
         <OverviewView
           selectedMonth={selectedMonth}
@@ -895,6 +1256,8 @@ function WorkspaceContent() {
           openInvoiceCardId={openInvoiceCardId}
           onChangeOpenInvoiceCardId={setOpenInvoiceCardId}
           onNewTransaction={handleOpenNewTx}
+          onNewCardInstallment={handleNewCardInstallment}
+          onSaveCardSpotBatch={handleSaveCardSpotBatch}
           onEditEntry={handleOpenEditTx}
           onTogglePaid={handleTogglePaid}
           onPayInvoice={handlePayInvoice}
@@ -958,6 +1321,13 @@ function WorkspaceContent() {
           transactions={transactions}
           series={series}
           overrides={overrides}
+          currentUserEmail={user.email ?? ''}
+          currentUserName={user.displayName ?? ''}
+          isSharedMember={isSharedMember}
+          sharedOwnerName={sharedOwnerName}
+          householdMembers={householdMembers}
+          sentInvites={sentInvites}
+          receivedInvites={receivedInvites}
           subTab={settingsSubTab}
           onChangeSubTab={setSettingsSubTab}
           onCreateCard={handleCreateCard}
@@ -967,6 +1337,12 @@ function WorkspaceContent() {
           onUpdateTag={handleUpdateTag}
           onDeleteTag={handleDeleteTag}
           onSaveBudgets={handleSaveBudgets}
+          onSendHouseholdInvite={handleSendHouseholdInvite}
+          onRevokeHouseholdInvite={handleRevokeHouseholdInvite}
+          onAcceptHouseholdInvite={handleAcceptHouseholdInvite}
+          onRemoveHouseholdMember={handleRemoveHouseholdMember}
+          onLeaveHousehold={handleLeaveHousehold}
+          onSwitchWorkspace={handleSwitchWorkspace}
         />
       )}
 
@@ -977,7 +1353,11 @@ function WorkspaceContent() {
         tags={tags}
         editingEntry={editingEntry}
         editingSeries={editingSeries}
-        onClose={() => setTxModalOpen(false)}
+        preset={txPreset}
+        onClose={() => {
+          setTxModalOpen(false);
+          setTxPreset(null);
+        }}
         onSubmit={handleSubmitTx}
       />
 

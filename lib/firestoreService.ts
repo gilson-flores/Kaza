@@ -8,12 +8,14 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
@@ -22,6 +24,7 @@ import {
   catalogProductInputSchema,
   creditCardInputSchema,
   getTodayDateStr,
+  householdInviteInputSchema,
   makeSafeId,
   normalizeText,
   roundMoney,
@@ -35,6 +38,9 @@ import {
   type Category,
   type CreditCardRecord,
   type FinancialSeriesRecord,
+  type HouseholdInviteRecord,
+  type HouseholdInviteStatus,
+  type HouseholdMemberRecord,
   type PaymentMethod,
   type PriceHistoryEntry,
   type PurchaseRecord,
@@ -93,6 +99,14 @@ function creditCardsColRef(uid: string) {
 
 function tagsColRef(uid: string) {
   return collection(db, 'users', uid, 'tags');
+}
+
+function membersColRef(uid: string) {
+  return collection(db, 'users', uid, 'members');
+}
+
+function invitesColRef() {
+  return collection(db, 'householdInvites');
 }
 
 function cleanTagIds(tagIds?: string[]): string[] {
@@ -167,6 +181,7 @@ export async function ensureUserProfile(uid: string): Promise<UserProfile> {
         categoryBudgets: (data.categoryBudgets as Partial<Record<Category, number>>) ?? {},
         sheetsSpreadsheetId: data.sheetsSpreadsheetId ? String(data.sheetsSpreadsheetId) : undefined,
         sheetsSpreadsheetUrl: data.sheetsSpreadsheetUrl ? String(data.sheetsSpreadsheetUrl) : undefined,
+        activeWorkspaceId: data.activeWorkspaceId ? String(data.activeWorkspaceId) : undefined,
       };
     }
 
@@ -1551,5 +1566,625 @@ export async function checkoutCartAtomic(
     priceEntries,
     catalogUpdates,
     usedDate: sourceList?.id ? today : undefined,
+  };
+}
+
+// --- Shared Household (Casa Compartilhada) & Real-Time Sync ---
+
+function mapProfileData(uid: string, data: Record<string, unknown>): UserProfile {
+  return {
+    ownerId: String(data.ownerId ?? uid),
+    monthlyBudget: Number(data.monthlyBudget ?? 0),
+    defaultCartLimit: Number(data.defaultCartLimit ?? 350),
+    categoryBudgets: (data.categoryBudgets as Partial<Record<Category, number>>) ?? {},
+    sheetsSpreadsheetId: data.sheetsSpreadsheetId ? String(data.sheetsSpreadsheetId) : undefined,
+    sheetsSpreadsheetUrl: data.sheetsSpreadsheetUrl ? String(data.sheetsSpreadsheetUrl) : undefined,
+    activeWorkspaceId: data.activeWorkspaceId ? String(data.activeWorkspaceId) : undefined,
+  };
+}
+
+function mapInviteDoc(id: string, data: Record<string, unknown>): HouseholdInviteRecord {
+  return {
+    id,
+    ownerId: String(data.ownerId ?? ''),
+    ownerName: String(data.ownerName ?? 'Titular'),
+    ownerEmail: String(data.ownerEmail ?? ''),
+    invitedEmail: String(data.invitedEmail ?? ''),
+    status: (data.status as HouseholdInviteStatus) ?? 'pending',
+    acceptedByUid: data.acceptedByUid ? String(data.acceptedByUid) : undefined,
+  };
+}
+
+function mapMemberDoc(id: string, data: Record<string, unknown>): HouseholdMemberRecord {
+  return {
+    id,
+    ownerId: String(data.ownerId ?? ''),
+    memberUid: String(data.memberUid ?? id),
+    inviteId: String(data.inviteId ?? ''),
+    email: String(data.email ?? ''),
+    displayName: String(data.displayName ?? 'Membro'),
+    role: 'member',
+  };
+}
+
+export interface ResolvedWorkspaceContext {
+  ownProfile: UserProfile;
+  workspaceId: string;
+  isSharedMember: boolean;
+  accessRevoked: boolean;
+}
+
+export async function resolveActiveWorkspace(myUid: string): Promise<ResolvedWorkspaceContext> {
+  const ownProfile = await ensureUserProfile(myUid);
+  const candidate = ownProfile.activeWorkspaceId;
+
+  if (!candidate || candidate === myUid) {
+    return {
+      ownProfile,
+      workspaceId: myUid,
+      isSharedMember: false,
+      accessRevoked: false,
+    };
+  }
+
+  try {
+    const memberSnap = await getDoc(doc(membersColRef(candidate), myUid));
+    if (memberSnap.exists()) {
+      return {
+        ownProfile,
+        workspaceId: candidate,
+        isSharedMember: true,
+        accessRevoked: false,
+      };
+    }
+  } catch {
+    // Access was revoked or workspace no longer exists; fall back gracefully to own workspace.
+  }
+
+  try {
+    await updateDoc(userDocRef(myUid), {
+      activeWorkspaceId: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal fallback cleanup.
+  }
+
+  return {
+    ownProfile: { ...ownProfile, activeWorkspaceId: undefined },
+    workspaceId: myUid,
+    isSharedMember: false,
+    accessRevoked: true,
+  };
+}
+
+export async function createHouseholdInvite(
+  ownerUid: string,
+  ownerName: string,
+  ownerEmail: string,
+  rawInvitedEmail: string
+): Promise<HouseholdInviteRecord> {
+  const parsed = householdInviteInputSchema.parse({ invitedEmail: rawInvitedEmail });
+  const normalizedOwnerEmail = ownerEmail.trim().toLowerCase();
+  if (parsed.invitedEmail === normalizedOwnerEmail) {
+    throw new Error('Você não pode convidar o seu próprio e-mail.');
+  }
+
+  const cleanOwnerName = ownerName.trim().slice(0, 80) || normalizedOwnerEmail.split('@')[0] || 'Titular';
+  const id = makeSafeId('inv');
+  const path = `householdInvites/${id}`;
+
+  try {
+    await setDoc(doc(invitesColRef(), id), {
+      ownerId: ownerUid,
+      ownerName: cleanOwnerName,
+      ownerEmail: normalizedOwnerEmail,
+      invitedEmail: parsed.invitedEmail,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      ownerId: ownerUid,
+      ownerName: cleanOwnerName,
+      ownerEmail: normalizedOwnerEmail,
+      invitedEmail: parsed.invitedEmail,
+      status: 'pending',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function acceptHouseholdInviteAtomic(
+  myUid: string,
+  myEmail: string,
+  myDisplayName: string,
+  invite: HouseholdInviteRecord
+): Promise<void> {
+  const normalizedEmail = myEmail.trim().toLowerCase();
+  const cleanName = myDisplayName.trim().slice(0, 80) || normalizedEmail.split('@')[0] || 'Membro';
+  const path = `householdInvites/${invite.id}`;
+
+  // Ensure the joining user's own profile document exists before updating activeWorkspaceId.
+  await ensureUserProfile(myUid);
+
+  const batch = writeBatch(db);
+  batch.update(doc(invitesColRef(), invite.id), {
+    status: 'accepted',
+    acceptedByUid: myUid,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(membersColRef(invite.ownerId), myUid), {
+    ownerId: invite.ownerId,
+    memberUid: myUid,
+    inviteId: invite.id,
+    email: normalizedEmail,
+    displayName: cleanName,
+    role: 'member',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(userDocRef(myUid), {
+    activeWorkspaceId: invite.ownerId,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function revokeHouseholdInvite(inviteId: string): Promise<void> {
+  const path = `householdInvites/${inviteId}`;
+  try {
+    await updateDoc(doc(invitesColRef(), inviteId), {
+      status: 'revoked',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeHouseholdMember(
+  ownerUid: string,
+  memberUid: string,
+  inviteId?: string
+): Promise<void> {
+  const path = `users/${ownerUid}/members/${memberUid}`;
+  const batch = writeBatch(db);
+  batch.delete(doc(membersColRef(ownerUid), memberUid));
+  if (inviteId) {
+    batch.update(doc(invitesColRef(), inviteId), {
+      status: 'revoked',
+      updatedAt: serverTimestamp(),
+    });
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function leaveHouseholdWorkspace(
+  myUid: string,
+  ownerUid: string,
+  inviteId?: string
+): Promise<void> {
+  const path = `users/${ownerUid}/members/${myUid}`;
+  const batch = writeBatch(db);
+  batch.delete(doc(membersColRef(ownerUid), myUid));
+  batch.update(userDocRef(myUid), {
+    activeWorkspaceId: deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+  if (inviteId) {
+    batch.update(doc(invitesColRef(), inviteId), {
+      status: 'revoked',
+      updatedAt: serverTimestamp(),
+    });
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function switchActiveWorkspace(
+  myUid: string,
+  targetWorkspaceId: string | null
+): Promise<void> {
+  const path = `users/${myUid}`;
+  try {
+    await updateDoc(userDocRef(myUid), {
+      activeWorkspaceId:
+        targetWorkspaceId && targetWorkspaceId !== myUid ? targetWorkspaceId : deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeHouseholdInvites(
+  myUid: string,
+  myEmail: string | null,
+  callbacks: {
+    onSentInvites: (invites: HouseholdInviteRecord[]) => void;
+    onReceivedInvites: (invites: HouseholdInviteRecord[]) => void;
+  }
+): Unsubscribe {
+  const unsubs: Unsubscribe[] = [];
+
+  unsubs.push(
+    onSnapshot(
+      query(invitesColRef(), where('ownerId', '==', myUid), limit(20)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapInviteDoc(d.id, d.data()))
+          .filter((inv) => inv.status !== 'revoked');
+        callbacks.onSentInvites(list);
+      },
+      () => {
+        // Non-fatal: keep existing invite list if offline/transient.
+      }
+    )
+  );
+
+  const normalizedEmail = myEmail?.trim().toLowerCase();
+  if (normalizedEmail) {
+    unsubs.push(
+      onSnapshot(
+        query(invitesColRef(), where('invitedEmail', '==', normalizedEmail), limit(20)),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => mapInviteDoc(d.id, d.data()))
+            .filter((inv) => inv.status !== 'revoked');
+          callbacks.onReceivedInvites(list);
+        },
+        () => {
+          // Non-fatal: keep existing invite list if offline/transient.
+        }
+      )
+    );
+  }
+
+  return () => {
+    for (const u of unsubs) u();
+  };
+}
+
+export interface LiveWorkspaceCallbacks {
+  onProfile: (profile: UserProfile) => void;
+  onMembers: (members: HouseholdMemberRecord[]) => void;
+  onCreditCards: (cards: CreditCardRecord[]) => void;
+  onTags: (tags: TagRecord[]) => void;
+  onTransactions: (txs: TransactionRecord[]) => void;
+  onSeries: (series: FinancialSeriesRecord[]) => void;
+  onOverrides: (overrides: SeriesOverrideRecord[]) => void;
+  onCatalog: (catalog: CatalogProductRecord[]) => void;
+  onCart: (cart: ShoppingCartState, exists: boolean) => void;
+  onShoppingLists: (lists: ShoppingListRecord[]) => void;
+  onPurchases: (purchases: PurchaseRecord[]) => void;
+  onPriceHistory: (history: PriceHistoryEntry[]) => void;
+  onPermissionDenied?: () => void;
+}
+
+export function subscribeWorkspaceLive(
+  workspaceId: string,
+  callbacks: LiveWorkspaceCallbacks
+): Unsubscribe {
+  let deniedNotified = false;
+  const handleError = (err: { code?: string }) => {
+    if (err?.code === 'permission-denied' && !deniedNotified) {
+      deniedNotified = true;
+      callbacks.onPermissionDenied?.();
+    }
+  };
+
+  const unsubs: Unsubscribe[] = [];
+
+  unsubs.push(
+    onSnapshot(
+      userDocRef(workspaceId),
+      (snap) => {
+        if (snap.exists()) {
+          callbacks.onProfile(mapProfileData(workspaceId, snap.data()));
+        }
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(membersColRef(workspaceId), where('ownerId', '==', workspaceId), limit(20)),
+      (snap) => {
+        callbacks.onMembers(snap.docs.map((d) => mapMemberDoc(d.id, d.data())));
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(creditCardsColRef(workspaceId), where('ownerId', '==', workspaceId), limit(30)),
+      (snap) => {
+        const cards: CreditCardRecord[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId),
+              name: String(data.name),
+              closingDay: Number(data.closingDay ?? 1),
+              dueDay: Number(data.dueDay ?? 10),
+              creditLimit: roundMoney(Number(data.creditLimit ?? 0)),
+              lastFour: data.lastFour ? String(data.lastFour) : undefined,
+              color: (data.color as AccentColor) ?? '#10B981',
+            };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        callbacks.onCreditCards(cards);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(tagsColRef(workspaceId), where('ownerId', '==', workspaceId), limit(80)),
+      (snap) => {
+        const list: TagRecord[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId),
+              name: String(data.name),
+              normalizedName: String(data.normalizedName),
+              color: (data.color as AccentColor) ?? '#38BDF8',
+            };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        callbacks.onTags(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(txColRef(workspaceId), where('ownerId', '==', workspaceId), limit(500)),
+      (snap) => {
+        const list: TransactionRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId),
+            type: data.type as TxType,
+            description: String(data.description),
+            amount: roundMoney(Number(data.amount)),
+            date: String(data.date),
+            monthKey: String(data.monthKey),
+            category: data.category as Category,
+            method: data.method as PaymentMethod,
+            status: data.status as TxStatus,
+            sourcePurchaseId: data.sourcePurchaseId ? String(data.sourcePurchaseId) : undefined,
+            creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+            invoiceMonth: data.invoiceMonth ? String(data.invoiceMonth) : undefined,
+            tagIds: Array.isArray(data.tagIds) ? (data.tagIds as string[]) : undefined,
+          };
+        });
+        callbacks.onTransactions(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(seriesColRef(workspaceId), where('ownerId', '==', workspaceId), limit(200)),
+      (snap) => {
+        const list: FinancialSeriesRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId),
+            kind: data.kind as 'fixed' | 'installment',
+            type: data.type as TxType,
+            description: String(data.description),
+            amount: roundMoney(Number(data.amount)),
+            category: data.category as Category,
+            method: data.method as PaymentMethod,
+            startMonth: String(data.startMonth),
+            endMonth: data.endMonth ? String(data.endMonth) : undefined,
+            totalInstallments:
+              typeof data.totalInstallments === 'number' ? data.totalInstallments : undefined,
+            dueDay: Number(data.dueDay),
+            creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+            tagIds: Array.isArray(data.tagIds) ? (data.tagIds as string[]) : undefined,
+          };
+        });
+        callbacks.onSeries(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(overridesColRef(workspaceId), where('ownerId', '==', workspaceId), limit(500)),
+      (snap) => {
+        const list: SeriesOverrideRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId),
+            seriesId: String(data.seriesId),
+            monthKey: String(data.monthKey),
+            status: data.status ? (data.status as TxStatus) : undefined,
+            amountOverride:
+              typeof data.amountOverride === 'number'
+                ? roundMoney(data.amountOverride)
+                : undefined,
+            descriptionOverride: data.descriptionOverride
+              ? String(data.descriptionOverride)
+              : undefined,
+            skipped: typeof data.skipped === 'boolean' ? data.skipped : undefined,
+          };
+        });
+        callbacks.onOverrides(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(catalogColRef(workspaceId), where('ownerId', '==', workspaceId), limit(500)),
+      (snap) => {
+        const list: CatalogProductRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId),
+            name: String(data.name),
+            normalizedName: String(data.normalizedName),
+            sector: data.sector as Sector,
+            barcode: data.barcode ? String(data.barcode) : undefined,
+            isWeighed: typeof data.isWeighed === 'boolean' ? data.isWeighed : undefined,
+            lastPrice: roundMoney(Number(data.lastPrice ?? 0)),
+            prevPrice: roundMoney(Number(data.prevPrice ?? 0)),
+            defaultUnit: (data.defaultUnit as UnitType) ?? 'Unidade',
+            lastPurchasedAt: data.lastPurchasedAt ? String(data.lastPurchasedAt) : undefined,
+          };
+        });
+        callbacks.onCatalog(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      activeCartRef(workspaceId),
+      (snap) => {
+        if (snap.exists()) {
+          const cd = snap.data();
+          callbacks.onCart(
+            {
+              ownerId: workspaceId,
+              limitAmount: Number(cd.limitAmount ?? 350),
+              items: Array.isArray(cd.items) ? (cd.items as CartItem[]) : [],
+            },
+            true
+          );
+        } else {
+          callbacks.onCart(
+            {
+              ownerId: workspaceId,
+              limitAmount: 350,
+              items: [],
+            },
+            false
+          );
+        }
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(shoppingListsColRef(workspaceId), where('ownerId', '==', workspaceId), limit(50)),
+      (snap) => {
+        const list: ShoppingListRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            ownerId: String(data.ownerId),
+            name: String(data.name),
+            limitAmount:
+              typeof data.limitAmount === 'number' ? Number(data.limitAmount) : undefined,
+            items: Array.isArray(data.items) ? (data.items as ShoppingListItem[]) : [],
+            lastUsedAt: data.lastUsedAt ? String(data.lastUsedAt) : undefined,
+          };
+        });
+        callbacks.onShoppingLists(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(purchasesColRef(workspaceId), where('ownerId', '==', workspaceId), limit(200)),
+      (snap) => {
+        const list: PurchaseRecord[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId),
+              date: String(data.date),
+              monthKey: String(data.monthKey),
+              totalAmount: roundMoney(Number(data.totalAmount ?? 0)),
+              wholesaleSavings: roundMoney(Number(data.wholesaleSavings ?? 0)),
+              itemCount: Number(data.itemCount ?? 0),
+              sourceListName: data.sourceListName ? String(data.sourceListName) : undefined,
+              paymentMethod: data.paymentMethod
+                ? (data.paymentMethod as PaymentMethod)
+                : undefined,
+              creditCardId: data.creditCardId ? String(data.creditCardId) : undefined,
+              invoiceMonth: data.invoiceMonth ? String(data.invoiceMonth) : undefined,
+            };
+          })
+          .sort((a, b) => b.date.localeCompare(a.date));
+        callbacks.onPurchases(list);
+      },
+      handleError
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(priceHistoryColRef(workspaceId), where('ownerId', '==', workspaceId), limit(1500)),
+      (snap) => {
+        const list: PriceHistoryEntry[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId),
+              purchaseId: String(data.purchaseId),
+              productId: data.productId ? String(data.productId) : undefined,
+              productName: String(data.productName),
+              barcode: data.barcode ? String(data.barcode) : undefined,
+              date: String(data.date),
+              monthKey: String(data.monthKey),
+              unit: (data.unit as UnitType) ?? 'Unidade',
+              qty: Number(data.qty ?? 1),
+              unitPrice: roundMoney(Number(data.unitPrice ?? 0)),
+              basePrice: roundMoney(Number(data.basePrice ?? 0)),
+              subtotal: roundMoney(Number(data.subtotal ?? 0)),
+              wholesaleSaved: roundMoney(Number(data.wholesaleSaved ?? 0)),
+            };
+          })
+          .sort((a, b) => b.date.localeCompare(a.date));
+        callbacks.onPriceHistory(list);
+      },
+      handleError
+    )
+  );
+
+  return () => {
+    for (const u of unsubs) u();
   };
 }

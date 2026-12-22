@@ -35,6 +35,12 @@
           "pattern": "^https://docs\\.google\\.com/spreadsheets/.*$",
           "description": "URL direta da planilha mestre no Google Sheets."
         },
+        "activeWorkspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do titular da casa compartilhada atualmente ativa (omitido ou igual ao próprio UID quando opera na conta individual)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -647,16 +653,113 @@
         }
       },
       "required": ["ownerId", "purchaseId", "productName", "date", "monthKey", "unit", "qty", "unitPrice", "basePrice", "subtotal", "wholesaleSaved", "createdAt", "updatedAt"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Membro autorizado (ex.: cônjuge) com acesso compartilhado ao ambiente financeiro e de compras da casa.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "memberUid", "inviteId", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Convite por e-mail Google para ingresso na casa compartilhada com transição de estado controlada.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "invitedEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "revoked"]
+        },
+        "acceptedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "ownerName", "ownerEmail", "invitedEmail", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Preferências financeiras privadas e referência opcional da planilha mestre do usuário."
+      "description": "Preferências financeiras privadas, referência da casa ativa e planilha mestre do usuário."
+    },
+    "/users/{userId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Membros ativos autorizados pelo titular a operar a mesma casa compartilhada."
     },
     "/users/{userId}/creditCards/{cardId}": {
       "schema": { "$ref": "#/entities/CreditCard" },
-      "description": "Cartões de crédito cadastrados pelo usuário."
+      "description": "Cartões de crédito cadastrados na casa."
     },
     "/users/{userId}/tags/{tagId}": {
       "schema": { "$ref": "#/entities/Tag" },
@@ -664,11 +767,11 @@
     },
     "/users/{userId}/transactions/{transactionId}": {
       "schema": { "$ref": "#/entities/Transaction" },
-      "description": "Lançamentos financeiros pontuais do usuário."
+      "description": "Lançamentos financeiros pontuais da casa."
     },
     "/users/{userId}/series/{seriesId}": {
       "schema": { "$ref": "#/entities/FinancialSeries" },
-      "description": "Regras fixas mensais e planos parcelados do usuário."
+      "description": "Regras fixas mensais e planos parcelados da casa."
     },
     "/users/{userId}/seriesOverrides/{overrideId}": {
       "schema": { "$ref": "#/entities/SeriesOverride" },
@@ -676,7 +779,7 @@
     },
     "/users/{userId}/catalog/{productId}": {
       "schema": { "$ref": "#/entities/CatalogProduct" },
-      "description": "Produtos individuais cadastrados pelo usuário com código de barras opcional."
+      "description": "Produtos individuais cadastrados com código de barras opcional."
     },
     "/users/{userId}/carts/{cartId}": {
       "schema": { "$ref": "#/entities/ShoppingCart" },
@@ -693,6 +796,10 @@
     "/users/{userId}/priceHistory/{entryId}": {
       "schema": { "$ref": "#/entities/PriceHistoryEntry" },
       "description": "Histórico imutável de evolução de preço por item comprado."
+    },
+    "/householdInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Convites por e-mail Google para entrada em uma casa compartilhada."
     }
   }
 }

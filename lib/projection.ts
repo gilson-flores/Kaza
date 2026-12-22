@@ -229,6 +229,9 @@ export interface CreditCardInvoiceSummary {
   closingDate: string;
   dueDate: string;
   totalAmount: number;
+  installmentAmount: number;
+  spotAmount: number;
+  spotBatchEntry?: ResolvedEntry;
   pendingAmount: number;
   paidAmount: number;
   entryCount: number;
@@ -254,14 +257,32 @@ export function computeCardInvoices(
       (e) => e.type === 'Despesa' && e.creditCardId === card.id
     );
     let totalAmount = 0;
+    let installmentAmount = 0;
+    let spotAmount = 0;
     let pendingAmount = 0;
     let paidAmount = 0;
+    let spotBatchEntry: ResolvedEntry | undefined;
     for (const e of entries) {
       totalAmount += e.amount;
+      if (e.origin === 'installment') {
+        installmentAmount += e.amount;
+      } else {
+        spotAmount += e.amount;
+        if (
+          e.origin === 'single' &&
+          !e.sourcePurchaseId &&
+          !spotBatchEntry &&
+          e.description.toLowerCase().startsWith('gastos à vista')
+        ) {
+          spotBatchEntry = e;
+        }
+      }
       if (e.status === 'Pago') paidAmount += e.amount;
       else pendingAmount += e.amount;
     }
     const rTotal = roundMoney(totalAmount);
+    const rInstallment = roundMoney(installmentAmount);
+    const rSpot = roundMoney(spotAmount);
     const rPending = roundMoney(pendingAmount);
     const rPaid = roundMoney(paidAmount);
 
@@ -286,6 +307,9 @@ export function computeCardInvoices(
       closingDate: computeInvoiceClosingDate(monthKey, card.closingDay, card.dueDay),
       dueDate: buildDateForMonth(monthKey, card.dueDay),
       totalAmount: rTotal,
+      installmentAmount: rInstallment,
+      spotAmount: rSpot,
+      spotBatchEntry,
       pendingAmount: rPending,
       paidAmount: rPaid,
       entryCount: entries.length,
@@ -401,7 +425,13 @@ export function computeCategoryBreakdown(
   for (const e of entries) {
     if (e.type !== 'Despesa') continue;
     totalExpense += e.amount;
-    totals.set(e.category, roundMoney((totals.get(e.category) ?? 0) + e.amount));
+    // Consolidate all credit card spending (installments + lump-sum à vista) into Cartão/Parcelamentos
+    // so individual card purchases do not fragment the other category slices in charts.
+    const bucketCategory: Category =
+      e.method === 'Cartão de Crédito' || Boolean(e.creditCardId)
+        ? 'Cartão/Parcelamentos'
+        : e.category;
+    totals.set(bucketCategory, roundMoney((totals.get(bucketCategory) ?? 0) + e.amount));
   }
 
   const slices: CategorySlice[] = [];
